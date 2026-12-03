@@ -302,13 +302,22 @@ export const WARRANTY_STATUS_LABELS: Record<WarrantyStatus, string> = {
   CLAIMED: "Reclamada",
 };
 
-export type EmailNotificationEvent = "ORDER_RECEIVED" | "ORDER_READY" | "QUOTATION_SENT";
+export type EmailNotificationEvent =
+  | "ORDER_RECEIVED"
+  | "ORDER_READY"
+  | "QUOTATION_SENT"
+  | "FOLLOWUP_TEST_CHECK"
+  | "FOLLOWUP_MAINTENANCE_6M"
+  | "FOLLOWUP_MAINTENANCE_12M";
 export type EmailNotificationStatus = "SENT" | "FAILED";
 
 export const EMAIL_NOTIFICATION_EVENT_LABELS: Record<EmailNotificationEvent, string> = {
   ORDER_RECEIVED: "Equipo recibido",
   ORDER_READY: "Equipo listo para entrega",
   QUOTATION_SENT: "Cotización enviada",
+  FOLLOWUP_TEST_CHECK: "Seguimiento post-entrega (3 días)",
+  FOLLOWUP_MAINTENANCE_6M: "Oferta de mantenimiento (6 meses)",
+  FOLLOWUP_MAINTENANCE_12M: "Oferta de mantenimiento (12 meses)",
 };
 
 export type EmailNotification = {

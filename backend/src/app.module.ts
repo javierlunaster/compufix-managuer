@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
+import { ScheduleModule } from "@nestjs/schedule";
 import { PrismaModule } from "./prisma/prisma.module";
 import { StorageModule } from "./storage/storage.module";
 import { MailModule } from "./mail/mail.module";
@@ -39,6 +40,7 @@ import { CustomerPortalModule } from "./customer-portal/customer-portal.module";
 import { PublicCatalogModule } from "./public-catalog/public-catalog.module";
 import { FinanceModule } from "./finance/finance.module";
 import { ScrapBoardsModule } from "./scrap-boards/scrap-boards.module";
+import { FollowUpsModule } from "./follow-ups/follow-ups.module";
 import { JwtAuthGuard } from "./auth/guards/jwt-auth.guard";
 import { RolesGuard } from "./auth/guards/roles.guard";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
@@ -51,6 +53,7 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
     // auth.controller.ts — este es solo el límite de fondo para todo lo
     // demás, pensado para frenar un script descontrolado, no un uso normal.
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 100 }]),
+    ScheduleModule.forRoot(),
     PrismaModule,
     StorageModule,
     MailModule,
@@ -88,6 +91,7 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
     PublicCatalogModule,
     FinanceModule,
     ScrapBoardsModule,
+    FollowUpsModule,
   ],
   providers: [
     // Orden de ejecución: ThrottlerGuard primero (protege incluso rutas

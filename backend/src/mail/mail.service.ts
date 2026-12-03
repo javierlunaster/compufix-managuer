@@ -2,7 +2,13 @@ import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { Resend } from "resend";
 import { EmailNotificationEvent } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { orderReadyEmail, orderReceivedEmail, quotationSentEmail } from "./templates";
+import {
+  followUpMaintenanceEmail,
+  followUpTestCheckEmail,
+  orderReadyEmail,
+  orderReceivedEmail,
+  quotationSentEmail,
+} from "./templates";
 import { BusinessSettingsService } from "../business-settings/business-settings.service";
 
 /**
@@ -40,6 +46,17 @@ export class MailService implements OnModuleInit {
   private portalUrl(path: string): string {
     const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
     return `${frontendUrl}${path}`;
+  }
+
+  /**
+   * Mismo formato "wa.me" que usa el botón de WhatsApp del sitio público
+   * (ver frontend/src/lib/branding.ts) — el número viene de Configuración,
+   * no de una variable de entorno, para que cambiarlo ahí también se
+   * refleje aquí sin redesplegar nada.
+   */
+  private whatsappUrl(whatsappNumber: string | null, message: string): string {
+    const number = whatsappNumber || "";
+    return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
   }
 
   /**
@@ -221,6 +238,65 @@ export class MailService implements OnModuleInit {
     await this.send({
       repairOrderId: params.repairOrderId,
       event: EmailNotificationEvent.ORDER_READY,
+      to: params.to,
+      subject,
+      html,
+    });
+  }
+
+  /** Seguimiento automático a los 3 días de la entrega — ver FollowUpsService. */
+  async sendFollowUpTestCheck(params: {
+    repairOrderId: number;
+    to: string | null | undefined;
+    customerName: string;
+    orderCode: string;
+    deviceLabel: string;
+  }): Promise<void> {
+    const { businessName, whatsappNumber } = await this.businessSettings.getBrandingForDocuments();
+    const { subject, html } = followUpTestCheckEmail({
+      customerName: params.customerName,
+      orderCode: params.orderCode,
+      deviceLabel: params.deviceLabel,
+      whatsappUrl: this.whatsappUrl(
+        whatsappNumber,
+        `Hola, soy ${params.customerName}. Tengo una consulta sobre mi equipo (orden ${params.orderCode}).`,
+      ),
+      businessName,
+    });
+    await this.send({
+      repairOrderId: params.repairOrderId,
+      event: EmailNotificationEvent.FOLLOWUP_TEST_CHECK,
+      to: params.to,
+      subject,
+      html,
+    });
+  }
+
+  /** Oferta de mantenimiento preventivo a los 6 y 12 meses de la entrega — ver FollowUpsService. */
+  async sendFollowUpMaintenance(params: {
+    repairOrderId: number;
+    to: string | null | undefined;
+    customerName: string;
+    deviceLabel: string;
+    months: 6 | 12;
+  }): Promise<void> {
+    const { businessName, whatsappNumber } = await this.businessSettings.getBrandingForDocuments();
+    const { subject, html } = followUpMaintenanceEmail({
+      customerName: params.customerName,
+      deviceLabel: params.deviceLabel,
+      months: params.months,
+      whatsappUrl: this.whatsappUrl(
+        whatsappNumber,
+        `Hola, soy ${params.customerName}. Quiero agendar un mantenimiento preventivo para mi equipo (${params.deviceLabel}).`,
+      ),
+      businessName,
+    });
+    await this.send({
+      repairOrderId: params.repairOrderId,
+      event:
+        params.months === 12
+          ? EmailNotificationEvent.FOLLOWUP_MAINTENANCE_12M
+          : EmailNotificationEvent.FOLLOWUP_MAINTENANCE_6M,
       to: params.to,
       subject,
       html,

@@ -45,10 +45,20 @@ function emailLayout(title: string, bodyHtml: string, businessName: string): str
 }
 
 function portalButton(url: string, label: string): string {
+  return actionButton(url, label, "#2563eb");
+}
+
+// Verde de WhatsApp — distingue a simple vista el botón que abre un chat
+// (sale del correo hacia otra app) del botón que lleva al portal propio.
+function whatsappButton(url: string, label: string): string {
+  return actionButton(url, label, "#25d366");
+}
+
+function actionButton(url: string, label: string, color: string): string {
   return `
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px;">
       <tr>
-        <td style="background-color:#2563eb;border-radius:6px;">
+        <td style="background-color:${color};border-radius:6px;">
           <a href="${url}" style="display:inline-block;padding:10px 20px;font-size:14px;color:#ffffff;text-decoration:none;font-weight:bold;">
             ${label}
           </a>
@@ -121,5 +131,58 @@ export function orderReadyEmail(params: {
   return {
     subject: `Tu equipo está listo — Orden ${orderCode}`,
     html: emailLayout("Equipo listo para entrega", body, businessName),
+  };
+}
+
+/**
+ * Seguimiento a los 3 días de la entrega (ver FollowUpsService) — pregunta
+ * cómo le fue con las pruebas y deja un acceso directo a WhatsApp por si
+ * algo falló. `whatsappUrl` ya viene con el mensaje prellenado armado por
+ * MailService, igual criterio que el botón de WhatsApp del sitio público.
+ */
+export function followUpTestCheckEmail(params: {
+  customerName: string;
+  orderCode: string;
+  deviceLabel: string;
+  whatsappUrl: string;
+  businessName: string;
+}): { subject: string; html: string } {
+  const { customerName, orderCode, deviceLabel, whatsappUrl, businessName } = params;
+  const body = `
+    <p>Hola ${customerName},</p>
+    <p>Ya pasaron unos días desde que te entregamos tu equipo <strong>${deviceLabel}</strong> (orden <strong>${orderCode}</strong>) y queremos saber cómo te ha ido.</p>
+    <p>¿Todo ha funcionado bien en las pruebas que has hecho en casa? Si notas cualquier dificultad relacionada con la reparación, escríbenos por WhatsApp y lo revisamos.</p>
+    ${whatsappButton(whatsappUrl, "Escribir por WhatsApp")}
+  `;
+  return {
+    subject: `¿Cómo te ha ido con tu equipo? — Orden ${orderCode}`,
+    html: emailLayout("¿Cómo va todo?", body, businessName),
+  };
+}
+
+/**
+ * Oferta de mantenimiento preventivo a los 6 y 12 meses de la entrega (ver
+ * FollowUpsService) — mismo texto para ambos hitos, solo cambia la frase
+ * de tiempo transcurrido.
+ */
+export function followUpMaintenanceEmail(params: {
+  customerName: string;
+  deviceLabel: string;
+  months: 6 | 12;
+  whatsappUrl: string;
+  businessName: string;
+}): { subject: string; html: string } {
+  const { customerName, deviceLabel, months, whatsappUrl, businessName } = params;
+  const elapsed = months === 12 ? "un año" : "6 meses";
+  const body = `
+    <p>Hola ${customerName},</p>
+    <p>Ya se cumplió ${elapsed} desde la última reparación de tu equipo <strong>${deviceLabel}</strong>.</p>
+    <p>Un mantenimiento preventivo periódico — limpieza interna, cambio de pasta térmica y revisión de batería y ventiladores — ayuda a alargar la vida útil del equipo y a detectar fallas antes de que se presenten.</p>
+    <p>Si quieres agendar un mantenimiento, escríbenos por WhatsApp.</p>
+    ${whatsappButton(whatsappUrl, "Agendar mantenimiento")}
+  `;
+  return {
+    subject: `Mantenimiento preventivo para tu ${deviceLabel}`,
+    html: emailLayout("Mantenimiento preventivo", body, businessName),
   };
 }

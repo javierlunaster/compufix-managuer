@@ -1099,6 +1099,9 @@ enum EmailNotificationEvent {
   ORDER_RECEIVED
   ORDER_READY
   QUOTATION_SENT
+  FOLLOWUP_TEST_CHECK // A los 3 días de la entrega: ¿cómo te fue con las pruebas?
+  FOLLOWUP_MAINTENANCE_6M // A los 6 meses de la entrega: oferta de mantenimiento
+  FOLLOWUP_MAINTENANCE_12M // Al año de la entrega: oferta de mantenimiento
 }
 
 enum EmailNotificationStatus {

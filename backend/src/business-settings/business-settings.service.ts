@@ -136,6 +136,10 @@ export class BusinessSettingsService {
       ownerFullName: settings.ownerFullName,
       ownerDocumentId: settings.ownerDocumentId,
       ownerSignatureUrl: settings.ownerSignatureUrl,
+      // Para armar el botón "Escribir por WhatsApp" de los correos de
+      // seguimiento post-entrega (ver mail/templates.ts) — mismo número
+      // que ya usa el botón de WhatsApp del sitio público.
+      whatsappNumber: settings.whatsappNumber,
     };
   }
 }
