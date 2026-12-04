@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { ServiceJobListItem } from "@/lib/types";
@@ -16,12 +16,12 @@ import { ServiceJobForm } from "@/components/ServiceJobForm";
  * que se fija en cada trabajo, no una regla fija del negocio.
  */
 export function ServiceJobsPage() {
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
   const {
     data: jobs,
     loading,
     error,
-    reload,
   } = useFetch(() => api.get<ServiceJobListItem[]>("/service-jobs"), []);
 
   return (
@@ -41,9 +41,13 @@ export function ServiceJobsPage() {
       {showForm && (
         <div className="mb-4">
           <ServiceJobForm
-            onSaved={() => {
-              setShowForm(false);
-              reload();
+            onSaved={(job) => {
+              // Al crear uno nuevo (este formulario no edita, ver
+              // ServiceJobDetailPage para eso) se navega directo a su
+              // detalle — ahí es donde se puede agregar el repuesto del
+              // inventario usado en la visita, además de ver/editar todo
+              // lo demás.
+              navigate(`/service-jobs/${job.id}`);
             }}
             onCancel={() => setShowForm(false)}
           />
