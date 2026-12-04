@@ -668,6 +668,14 @@ export type ServiceJobItem = {
   value: string;
 };
 
+export type ServiceJobPartEntry = {
+  id: number;
+  productId: number;
+  quantity: number;
+  unitCost: string;
+  product: { id: number; sku: string; description: string };
+};
+
 export type ServiceJobListItem = {
   id: number;
   accountNumber: number;
@@ -691,6 +699,7 @@ export type ServiceJobDetail = Omit<ServiceJobListItem, "customer" | "technician
   customer: { id: number; fullName: string; phone?: string | null; documentId?: string | null };
   technician: { id: number; fullName: string; documentId?: string | null };
   items: ServiceJobItem[];
+  parts: ServiceJobPartEntry[];
 };
 
 export type CashMovementEntry = {

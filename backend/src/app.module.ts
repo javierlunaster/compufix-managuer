@@ -21,6 +21,7 @@ import { HardwareTestsModule } from "./hardware-tests/hardware-tests.module";
 import { RepairLogsModule } from "./repair-logs/repair-logs.module";
 import { InventoryModule } from "./inventory/inventory.module";
 import { RepairPartsModule } from "./repair-parts/repair-parts.module";
+import { ServiceJobPartsModule } from "./service-job-parts/service-job-parts.module";
 import { RepairServicesModule } from "./repair-services/repair-services.module";
 import { ServicesModule } from "./services/services.module";
 import { QuotationsModule } from "./quotations/quotations.module";
@@ -72,6 +73,7 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
     RepairLogsModule,
     InventoryModule,
     RepairPartsModule,
+    ServiceJobPartsModule,
     RepairServicesModule,
     ServicesModule,
     QuotationsModule,

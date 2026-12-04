@@ -33,6 +33,7 @@ export class InventoryMovementsService {
       repairOrderId?: number;
       purchaseId?: number;
       saleId?: number;
+      serviceJobId?: number;
       userId: number;
       notes?: string;
     },
@@ -58,6 +59,7 @@ export class InventoryMovementsService {
         repairOrderId: params.repairOrderId,
         purchaseId: params.purchaseId,
         saleId: params.saleId,
+        serviceJobId: params.serviceJobId,
         userId: params.userId,
         notes: params.notes,
       },

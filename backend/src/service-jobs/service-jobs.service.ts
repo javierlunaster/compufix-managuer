@@ -10,6 +10,13 @@ const DETAIL_INCLUDE = {
   customer: { select: { id: true, fullName: true, phone: true, documentId: true } },
   technician: { select: { id: true, fullName: true, documentId: true } },
   items: { orderBy: { id: "asc" as const } },
+  // Repuestos del inventario consumidos en este servicio externo — ver
+  // ServiceJobPartsService. Se incluyen aquí (no en un endpoint aparte)
+  // para que queden visibles de una vez al cargar el servicio.
+  parts: {
+    include: { product: { select: { id: true, sku: true, description: true } } },
+    orderBy: { id: "asc" as const },
+  },
 } as const;
 
 /**

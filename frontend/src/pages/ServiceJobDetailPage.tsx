@@ -3,11 +3,12 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useFetch } from "@/lib/useFetch";
-import type { ServiceJobDetail } from "@/lib/types";
+import type { Product, ServiceJobDetail, ServiceJobPartEntry } from "@/lib/types";
 import { PAYMENT_STATUS_LABELS } from "@/lib/types";
-import { Button, Card, CardHeader, ErrorBanner, Spinner } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, ErrorBanner, Field, Input, Spinner } from "@/components/ui";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import { ServiceJobForm } from "@/components/ServiceJobForm";
+import { ProductSearch } from "@/components/ProductSearch";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export function ServiceJobDetailPage() {
@@ -166,6 +167,8 @@ export function ServiceJobDetailPage() {
         </table>
       </Card>
 
+      <ServiceJobPartsCard job={job} onChanged={reload} />
+
       {job.notes && (
         <Card>
           <CardHeader title="Notas" />
@@ -173,6 +176,163 @@ export function ServiceJobDetailPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * Repuestos del inventario usados en este servicio externo (ver
+ * ServiceJobPartsService en el backend) — mismo patrón que la pestaña
+ * "Repuestos" de una orden de reparación: descuenta stock automáticamente
+ * y queda listado aquí. A diferencia de esa pestaña, no afecta el total
+ * cobrado (job.chargedAmount): lo que se le cobra al cliente lo siguen
+ * definiendo las filas de "Equipos atendidos" de arriba.
+ */
+function ServiceJobPartsCard({ job, onChanged }: { job: ServiceJobDetail; onChanged: () => void }) {
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [quantity, setQuantity] = useState("1");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedProduct) {
+      setError("Busca y selecciona un producto primero");
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      await api.post(`/service-jobs/${job.id}/parts`, {
+        productId: selectedProduct.id,
+        quantity: Number(quantity),
+      });
+      setSelectedProduct(null);
+      setQuantity("1");
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo agregar el repuesto");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader title="Usar repuesto del inventario" subtitle="Descuenta stock automáticamente" />
+        <form onSubmit={handleAdd} className="space-y-3 p-4">
+          {error && <ErrorBanner message={error} />}
+
+          {selectedProduct ? (
+            <div className="flex items-center justify-between rounded border border-accent/30 bg-accent/5 px-3 py-2 text-sm">
+              <div>
+                <span className="font-mono text-xs text-ink-muted">{selectedProduct.sku}</span>{" "}
+                <span className="text-ink">{selectedProduct.description}</span>
+                <span className="ml-2 text-xs text-ink-muted">
+                  (stock disponible: {selectedProduct.stock})
+                </span>
+              </div>
+              <button
+                type="button"
+                className="text-xs text-ink-muted hover:text-accent"
+                onClick={() => setSelectedProduct(null)}
+              >
+                Cambiar
+              </button>
+            </div>
+          ) : (
+            <ProductSearch onSelect={setSelectedProduct} />
+          )}
+
+          <div className="flex items-end gap-3">
+            <Field label="Cantidad">
+              <Input
+                type="number"
+                min={1}
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                required
+              />
+            </Field>
+            <Button type="submit" variant="primary" disabled={saving || !selectedProduct}>
+              {saving ? "Agregando…" : "Agregar"}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card>
+        <CardHeader title="Repuestos usados" />
+        {job.parts.length === 0 ? (
+          <EmptyState title="Sin repuestos usados en este servicio" />
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-ink-muted">
+                <th className="px-4 py-2">Producto</th>
+                <th className="px-4 py-2">Cant.</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {job.parts.map((p) => (
+                <ServiceJobPartRow key={p.id} serviceJobId={job.id} part={p} onChanged={onChanged} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function ServiceJobPartRow({
+  serviceJobId,
+  part,
+  onChanged,
+}: {
+  serviceJobId: number;
+  part: ServiceJobPartEntry;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleRemove() {
+    const confirmed = confirm(
+      `¿Quitar "${part.product.description}" de este servicio? La cantidad (${part.quantity}) vuelve al inventario.`,
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError(null);
+    try {
+      await api.delete(`/service-jobs/${serviceJobId}/parts/${part.id}`);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo quitar el repuesto");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <tr className="border-b border-border last:border-0">
+      <td className="px-4 py-2 text-ink">
+        {part.product.description}
+        {error && <p className="text-xs text-danger">{error}</p>}
+      </td>
+      <td className="px-4 py-2 tabular text-ink-muted">{part.quantity}</td>
+      <td className="px-4 py-2">
+        <button
+          onClick={handleRemove}
+          disabled={busy}
+          className="text-xs text-danger hover:underline disabled:opacity-50"
+        >
+          Quitar
+        </button>
+      </td>
+    </tr>
   );
 }
 

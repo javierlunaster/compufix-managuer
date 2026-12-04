@@ -318,6 +318,7 @@ model Product {
   purchaseItems    PurchaseItem[]
   saleItems        SaleItem[]
   repairParts      RepairPart[]
+  serviceJobParts  ServiceJobPart[]
   quotationItems   QuotationItem[]
   softwareLicenses SoftwareLicense[]
   photos           Attachment[]
@@ -363,6 +364,7 @@ enum InventoryMovementType {
   PURCHASE
   SALE
   USED_IN_REPAIR
+  USED_IN_SERVICE_JOB
   ADJUSTMENT
   RETURN
   TRANSFER
@@ -383,6 +385,8 @@ model InventoryMovement {
   purchase      Purchase?             @relation(fields: [purchaseId], references: [id])
   saleId        Int?
   sale          Sale?                 @relation(fields: [saleId], references: [id])
+  serviceJobId  Int?
+  serviceJob    ServiceJob?           @relation(fields: [serviceJobId], references: [id])
   userId        Int
   user          User                  @relation(fields: [userId], references: [id])
   notes         String?
@@ -598,10 +602,37 @@ model ServiceJob {
   status                RecordStatus  @default(ACTIVE)
   createdAt              DateTime     @default(now())
 
-  items         ServiceJobItem[]
-  cashMovements CashMovement[]
+  items              ServiceJobItem[]
+  cashMovements      CashMovement[]
+  parts              ServiceJobPart[]
+  inventoryMovements InventoryMovement[]
 
   @@map("service_jobs")
+}
+
+// Repuesto del inventario usado en un servicio externo (sección de
+// Servicios externos) — mismo criterio que RepairPart para una orden de
+// reparación: descuenta stock vía InventoryMovement (nunca edita
+// Product.stock directo) y deja un registro propio en el servicio. A
+// diferencia de RepairPart, NO tiene unitPrice: lo que se le cobra al
+// cliente por la visita sigue siendo enteramente lo que ya capturan las
+// filas de ServiceJobItem (ServiceJob.chargedAmount) — este registro es
+// solo para dejar constancia de qué repuesto se usó y descontar el
+// inventario, sin inventar un segundo concepto de facturación.
+// `unitCost` es un snapshot de Product.cost al momento de usarlo, igual
+// que RepairPart.unitCost — queda fijo aunque el costo del producto
+// cambie después.
+model ServiceJobPart {
+  id           Int        @id @default(autoincrement())
+  serviceJobId Int
+  serviceJob   ServiceJob @relation(fields: [serviceJobId], references: [id], onDelete: Cascade)
+  productId    Int
+  product      Product    @relation(fields: [productId], references: [id])
+  quantity     Int        @default(1)
+  unitCost     Decimal    @db.Decimal(12, 2)
+  createdAt    DateTime   @default(now())
+
+  @@map("service_job_parts")
 }
 
 // Una fila de la tabla "Marca | Código de ingreso | Observación | Valor" de
