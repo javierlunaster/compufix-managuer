@@ -3,6 +3,7 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { EmailNotificationEvent, Prisma, RepairStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { MailService } from "../mail/mail.service";
+import { formatCurrency } from "../common/utils/format.util";
 
 const REPAIR_ORDER_INCLUDE = {
   customer: { select: { fullName: true, email: true } },
@@ -63,6 +64,7 @@ export class FollowUpsService {
     await this.sendMaintenanceFollowUps(6, EmailNotificationEvent.FOLLOWUP_MAINTENANCE_6M);
     await this.sendMaintenanceFollowUps(12, EmailNotificationEvent.FOLLOWUP_MAINTENANCE_12M);
     await this.sendPickupReminders();
+    await this.sendBalanceReminders();
   }
 
   /** Ventana de 3 a 10 días después de la entrega. */
@@ -162,6 +164,47 @@ export class FollowUpsService {
     }
     if (sent > 0) {
       this.logger.log(`Recordatorio de entrega pendiente: ${sent} orden(es) procesada(s).`);
+    }
+  }
+
+  /**
+   * Ventana de 7 a 14 días después de la entrega — solo para órdenes ya
+   * entregadas (no aplica mientras el equipo sigue en el taller) que
+   * quedaron con saldo pendiente (totalValue - paidAmount > 0). El balance
+   * no es una columna propia (se calcula al vuelo, igual que en el resto
+   * del sistema — ver `withBalance` en RepairOrdersService), así que se
+   * filtra en memoria después de traer las órdenes del rango de fecha.
+   */
+  private async sendBalanceReminders() {
+    const windowEnd = daysAgo(7);
+    const windowStart = daysAgo(14);
+
+    const candidates = await this.prisma.repairOrder.findMany({
+      where: {
+        status: RepairStatus.DELIVERED,
+        deliveryDate: { lte: windowEnd, gte: windowStart },
+        emailNotifications: { none: { event: EmailNotificationEvent.FOLLOWUP_BALANCE_REMINDER } },
+      },
+      include: REPAIR_ORDER_INCLUDE,
+    });
+
+    let sent = 0;
+    for (const order of candidates) {
+      const balance = order.totalValue.minus(order.paidAmount);
+      if (balance.lessThanOrEqualTo(0)) continue;
+
+      await this.mail.sendFollowUpBalanceReminder({
+        repairOrderId: order.id,
+        to: order.customer.email,
+        customerName: order.customer.fullName,
+        orderCode: order.orderCode,
+        deviceLabel: deviceLabelOf(order),
+        balance: formatCurrency(balance),
+      });
+      sent++;
+    }
+    if (sent > 0) {
+      this.logger.log(`Recordatorio de saldo pendiente: ${sent} orden(es) procesada(s).`);
     }
   }
 }

@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { EmailNotificationEvent } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
+  followUpBalanceReminderEmail,
   followUpMaintenanceEmail,
   followUpPickupReminderEmail,
   followUpTestCheckEmail,
@@ -326,6 +327,36 @@ export class MailService implements OnModuleInit {
     await this.send({
       repairOrderId: params.repairOrderId,
       event: EmailNotificationEvent.FOLLOWUP_PICKUP_REMINDER,
+      to: params.to,
+      subject,
+      html,
+    });
+  }
+
+  /** Recordatorio a los 7 días de la entrega si quedó saldo pendiente — ver FollowUpsService. */
+  async sendFollowUpBalanceReminder(params: {
+    repairOrderId: number;
+    to: string | null | undefined;
+    customerName: string;
+    orderCode: string;
+    deviceLabel: string;
+    balance: string;
+  }): Promise<void> {
+    const { businessName, whatsappNumber } = await this.businessSettings.getBrandingForDocuments();
+    const { subject, html } = followUpBalanceReminderEmail({
+      customerName: params.customerName,
+      orderCode: params.orderCode,
+      deviceLabel: params.deviceLabel,
+      balance: params.balance,
+      whatsappUrl: this.whatsappUrl(
+        whatsappNumber,
+        `Hola, soy ${params.customerName}. Quiero coordinar el pago del saldo pendiente de mi orden ${params.orderCode}.`,
+      ),
+      businessName,
+    });
+    await this.send({
+      repairOrderId: params.repairOrderId,
+      event: EmailNotificationEvent.FOLLOWUP_BALANCE_REMINDER,
       to: params.to,
       subject,
       html,

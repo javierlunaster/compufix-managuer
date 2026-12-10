@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "EmailNotificationEvent" ADD VALUE 'FOLLOWUP_BALANCE_REMINDER';
+

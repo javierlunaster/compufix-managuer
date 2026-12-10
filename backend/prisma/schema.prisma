@@ -1134,6 +1134,7 @@ enum EmailNotificationEvent {
   FOLLOWUP_MAINTENANCE_6M // A los 6 meses de la entrega: oferta de mantenimiento
   FOLLOWUP_MAINTENANCE_12M // Al año de la entrega: oferta de mantenimiento
   FOLLOWUP_PICKUP_REMINDER // A los 3 días de "listo para entrega" sin que lo hayan recogido
+  FOLLOWUP_BALANCE_REMINDER // A los 7 días de la entrega, si quedó saldo pendiente por pagar
 }
 
 enum EmailNotificationStatus {

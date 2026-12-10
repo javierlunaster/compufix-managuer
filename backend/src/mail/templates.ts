@@ -212,3 +212,29 @@ export function followUpPickupReminderEmail(params: {
     html: emailLayout("Coordina la entrega de tu equipo", body, businessName),
   };
 }
+
+/**
+ * Recordatorio a los 7 días de la entrega si quedó saldo pendiente por
+ * pagar (ver FollowUpsService) — solo para órdenes ya entregadas: no
+ * aplica mientras el equipo sigue en el taller.
+ */
+export function followUpBalanceReminderEmail(params: {
+  customerName: string;
+  orderCode: string;
+  deviceLabel: string;
+  balance: string;
+  whatsappUrl: string;
+  businessName: string;
+}): { subject: string; html: string } {
+  const { customerName, orderCode, deviceLabel, balance, whatsappUrl, businessName } = params;
+  const body = `
+    <p>Hola ${customerName},</p>
+    <p>Tu equipo <strong>${deviceLabel}</strong> (orden <strong>${orderCode}</strong>) ya está contigo, pero quedó un saldo pendiente de <strong>${balance}</strong>.</p>
+    <p>Para coordinar el pago, escríbenos por WhatsApp.</p>
+    ${whatsappButton(whatsappUrl, "Coordinar pago por WhatsApp")}
+  `;
+  return {
+    subject: `Saldo pendiente de tu orden ${orderCode}`,
+    html: emailLayout("Tienes un saldo pendiente", body, businessName),
+  };
+}
