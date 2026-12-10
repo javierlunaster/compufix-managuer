@@ -23,7 +23,7 @@ const QUOTATION_DETAIL_INCLUDE = {
   items: {
     include: {
       product: { select: { id: true, sku: true, description: true } },
-      service: { select: { id: true, code: true, name: true } },
+      service: { select: { id: true, code: true, name: true, description: true, warrantyMonths: true } },
     },
   },
 } satisfies Prisma.CustomerQuotationInclude;

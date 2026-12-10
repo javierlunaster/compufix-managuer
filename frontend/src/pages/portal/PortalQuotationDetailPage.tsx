@@ -123,7 +123,17 @@ export function PortalQuotationDetailPage() {
           <tbody>
             {quotation.items.map((item) => (
               <tr key={item.id} className="border-b border-border last:border-0">
-                <td className="px-4 py-2 text-ink">{item.description}</td>
+                <td className="px-4 py-2 text-ink">
+                  {item.description}
+                  {item.service?.description && (
+                    <p className="mt-1 text-xs text-ink-muted">{item.service.description}</p>
+                  )}
+                  {!!item.service?.warrantyMonths && (
+                    <p className="mt-1 text-xs text-success">
+                      Garantía: {item.service.warrantyMonths} meses
+                    </p>
+                  )}
+                </td>
                 <td className="px-4 py-2 tabular text-ink-muted">{item.quantity}</td>
                 <td className="px-4 py-2 tabular text-ink-muted">{formatCurrency(item.unitPrice)}</td>
                 <td className="px-4 py-2 tabular text-ink">{formatCurrency(item.subtotal)}</td>

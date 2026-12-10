@@ -22,6 +22,29 @@ function formatDateLongEs(value: string | Date): string {
   return `${MONTHS_ES[d.getMonth()]} ${d.getDate()} del ${d.getFullYear()}`;
 }
 
+/**
+ * Celda "Descripción" de un ítem de cotización en el PDF (ver
+ * generateQuotationPdf/generateQuotationGroupPdf) — cuando el ítem viene
+ * de un servicio de catálogo con su propia descripción y/o garantía
+ * configuradas, se agregan como líneas adicionales bajo la etiqueta del
+ * ítem. `table()` ya calcula la altura de fila a partir del texto real
+ * (ver pdf-builder.util.ts), así que una celda de varias líneas no rompe
+ * el layout.
+ */
+function quotationItemDescriptionCell(item: {
+  description: string;
+  service?: { description: string | null; warrantyMonths: number | null } | null;
+}): string {
+  const lines = [item.description];
+  if (item.service?.description) {
+    lines.push(item.service.description);
+  }
+  if (item.service?.warrantyMonths) {
+    lines.push(`Garantía: ${item.service.warrantyMonths} meses`);
+  }
+  return lines.join("\n");
+}
+
 const HARDWARE_TEST_CATEGORY_LABELS: Record<HardwareTestCategory, string> = {
   KEYBOARD: "Teclado",
   CAMERA: "Cámara",
@@ -510,7 +533,7 @@ export class DocumentsService {
         items: {
           include: {
             product: { select: { description: true } },
-            service: { select: { name: true } },
+            service: { select: { name: true, description: true, warrantyMonths: true } },
           },
         },
       },
@@ -544,7 +567,7 @@ export class DocumentsService {
     pdf.table(
       ["Descripción", "Cant.", "Precio unit.", "Subtotal"],
       quotation.items.map((item) => [
-        item.description,
+        quotationItemDescriptionCell(item),
         String(item.quantity),
         formatCurrency(item.unitPrice),
         formatCurrency(item.subtotal),
@@ -614,7 +637,11 @@ export class DocumentsService {
           orderBy: { id: "asc" },
           include: {
             sourceOrder: { select: { orderCode: true, device: { include: { brand: true } } } },
-            items: true,
+            items: {
+              include: {
+                service: { select: { description: true, warrantyMonths: true } },
+              },
+            },
           },
         },
       },
@@ -649,7 +676,7 @@ export class DocumentsService {
       pdf.table(
         ["Descripción", "Cant.", "Precio unit.", "Subtotal"],
         quotation.items.map((item) => [
-          item.description,
+          quotationItemDescriptionCell(item),
           String(item.quantity),
           formatCurrency(item.unitPrice),
           formatCurrency(item.subtotal),

@@ -514,7 +514,13 @@ export type QuotationItem = {
   unitPrice: string;
   subtotal: string;
   product?: { id: number; sku: string; description: string } | null;
-  service?: { id: number; code?: string | null; name: string } | null;
+  service?: {
+    id: number;
+    code?: string | null;
+    name: string;
+    description?: string | null;
+    warrantyMonths?: number | null;
+  } | null;
 };
 
 export type QuotationListItem = {
@@ -783,12 +789,21 @@ export type PortalQuotationSummary = {
   sourceOrder?: { id: number; orderCode: string } | null;
 };
 
+export type PortalQuotationItem = {
+  id: number;
+  description: string;
+  quantity: number;
+  unitPrice: string;
+  subtotal: string;
+  service?: { description?: string | null; warrantyMonths?: number | null } | null;
+};
+
 export type PortalQuotationDetail = PortalQuotationSummary & {
   subtotal: string;
   discount: string;
   tax: string;
   shipping: string;
-  items: { id: number; description: string; quantity: number; unitPrice: string; subtotal: string }[];
+  items: PortalQuotationItem[];
 };
 
 // Cotización unificada vista desde el portal del cliente — equivalente a
@@ -811,7 +826,7 @@ export type PortalQuotationGroupDetail = Omit<PortalQuotationGroupSummary, "quot
     status: QuotationStatus;
     total: string;
     sourceOrder?: { id: number; orderCode: string } | null;
-    items: { id: number; description: string; quantity: number; unitPrice: string; subtotal: string }[];
+    items: PortalQuotationItem[];
   }[];
 };
 

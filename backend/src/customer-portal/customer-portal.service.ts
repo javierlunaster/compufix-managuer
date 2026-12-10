@@ -268,7 +268,14 @@ export class CustomerPortalService {
         validUntil: true,
         sourceOrder: { select: { id: true, orderCode: true } },
         items: {
-          select: { id: true, description: true, quantity: true, unitPrice: true, subtotal: true },
+          select: {
+            id: true,
+            description: true,
+            quantity: true,
+            unitPrice: true,
+            subtotal: true,
+            service: { select: { description: true, warrantyMonths: true } },
+          },
         },
         // "notes" queda fuera a propósito: es un campo de uso libre para
         // el personal, sin una distinción de "nota interna" vs "nota
@@ -371,7 +378,14 @@ export class CustomerPortalService {
             total: true,
             sourceOrder: { select: { id: true, orderCode: true } },
             items: {
-              select: { id: true, description: true, quantity: true, unitPrice: true, subtotal: true },
+              select: {
+                id: true,
+                description: true,
+                quantity: true,
+                unitPrice: true,
+                subtotal: true,
+                service: { select: { description: true, warrantyMonths: true } },
+              },
             },
           },
         },
