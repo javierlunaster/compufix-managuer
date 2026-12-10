@@ -27,6 +27,18 @@ function wasActuallyRepaired(order: CandidateOrder): boolean {
 }
 
 /**
+ * A diferencia de `deliveryDate` (campo propio en RepairOrder), no existe
+ * un campo dedicado para "cuándo quedó lista para entrega" — se calcula
+ * de la propia bitácora de cambios de estado. Si la orden pasó por este
+ * estado más de una vez (ej. se reabrió), cuenta la transición más
+ * reciente — `statusHistory` ya viene ordenado desc por id.
+ */
+function readyForPickupDateOf(order: CandidateOrder): Date | null {
+  const entry = order.statusHistory.find((h) => h.newStatus === RepairStatus.READY_FOR_PICKUP);
+  return entry?.changedAt ?? null;
+}
+
+/**
  * Mensajes automáticos de posventa (ver sección de notificaciones del
  * taller): un correo a los 3 días de la entrega preguntando cómo le fue
  * al cliente con las pruebas, y una oferta de mantenimiento preventivo a
@@ -50,6 +62,7 @@ export class FollowUpsService {
     await this.sendTestCheckFollowUps();
     await this.sendMaintenanceFollowUps(6, EmailNotificationEvent.FOLLOWUP_MAINTENANCE_6M);
     await this.sendMaintenanceFollowUps(12, EmailNotificationEvent.FOLLOWUP_MAINTENANCE_12M);
+    await this.sendPickupReminders();
   }
 
   /** Ventana de 3 a 10 días después de la entrega. */
@@ -109,6 +122,46 @@ export class FollowUpsService {
       this.logger.log(
         `Seguimiento de mantenimiento (${months} meses): ${candidates.length} orden(es) procesada(s).`,
       );
+    }
+  }
+
+  /**
+   * Ventana de 3 a 10 días después de quedar "listo para entrega" — solo
+   * para órdenes que SIGUEN en ese estado (si ya se entregó o se canceló,
+   * no aplica). A diferencia de los otros seguimientos, no se puede
+   * filtrar la ventana directamente en `where` (no hay un campo
+   * `readyForPickupDate` en RepairOrder, ver `readyForPickupDateOf`) —
+   * el conjunto de candidatos ya es chico (solo órdenes pendientes de
+   * recoger), así que se trae completo y se filtra la ventana en memoria.
+   */
+  private async sendPickupReminders() {
+    const windowEnd = daysAgo(3);
+    const windowStart = daysAgo(10);
+
+    const candidates = await this.prisma.repairOrder.findMany({
+      where: {
+        status: RepairStatus.READY_FOR_PICKUP,
+        emailNotifications: { none: { event: EmailNotificationEvent.FOLLOWUP_PICKUP_REMINDER } },
+      },
+      include: REPAIR_ORDER_INCLUDE,
+    });
+
+    let sent = 0;
+    for (const order of candidates) {
+      const readyDate = readyForPickupDateOf(order);
+      if (!readyDate || readyDate > windowEnd || readyDate < windowStart) continue;
+
+      await this.mail.sendFollowUpPickupReminder({
+        repairOrderId: order.id,
+        to: order.customer.email,
+        customerName: order.customer.fullName,
+        orderCode: order.orderCode,
+        deviceLabel: deviceLabelOf(order),
+      });
+      sent++;
+    }
+    if (sent > 0) {
+      this.logger.log(`Recordatorio de entrega pendiente: ${sent} orden(es) procesada(s).`);
     }
   }
 }

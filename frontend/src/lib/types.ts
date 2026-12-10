@@ -308,7 +308,8 @@ export type EmailNotificationEvent =
   | "QUOTATION_SENT"
   | "FOLLOWUP_TEST_CHECK"
   | "FOLLOWUP_MAINTENANCE_6M"
-  | "FOLLOWUP_MAINTENANCE_12M";
+  | "FOLLOWUP_MAINTENANCE_12M"
+  | "FOLLOWUP_PICKUP_REMINDER";
 export type EmailNotificationStatus = "SENT" | "FAILED";
 
 export const EMAIL_NOTIFICATION_EVENT_LABELS: Record<EmailNotificationEvent, string> = {
@@ -318,6 +319,7 @@ export const EMAIL_NOTIFICATION_EVENT_LABELS: Record<EmailNotificationEvent, str
   FOLLOWUP_TEST_CHECK: "Seguimiento post-entrega (3 días)",
   FOLLOWUP_MAINTENANCE_6M: "Oferta de mantenimiento (6 meses)",
   FOLLOWUP_MAINTENANCE_12M: "Oferta de mantenimiento (12 meses)",
+  FOLLOWUP_PICKUP_REMINDER: "Recordatorio de entrega pendiente",
 };
 
 export type EmailNotification = {

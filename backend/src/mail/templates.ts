@@ -186,3 +186,29 @@ export function followUpMaintenanceEmail(params: {
     html: emailLayout("Mantenimiento preventivo", body, businessName),
   };
 }
+
+/**
+ * Recordatorio a los 3 días de que el equipo quedó "listo para entrega"
+ * sin que el cliente lo haya recogido (ver FollowUpsService) — pide que
+ * coordine la entrega por WhatsApp, en vez de solo repetir el aviso de
+ * "tu equipo está listo" que ya recibió (ver orderReadyEmail).
+ */
+export function followUpPickupReminderEmail(params: {
+  customerName: string;
+  orderCode: string;
+  deviceLabel: string;
+  whatsappUrl: string;
+  businessName: string;
+}): { subject: string; html: string } {
+  const { customerName, orderCode, deviceLabel, whatsappUrl, businessName } = params;
+  const body = `
+    <p>Hola ${customerName},</p>
+    <p>Tu equipo <strong>${deviceLabel}</strong> (orden <strong>${orderCode}</strong>) sigue listo para entrega desde hace unos días.</p>
+    <p>Para coordinar el día y la hora de la entrega, escríbenos por WhatsApp.</p>
+    ${whatsappButton(whatsappUrl, "Coordinar entrega por WhatsApp")}
+  `;
+  return {
+    subject: `Tu equipo sigue esperando que lo recojas — Orden ${orderCode}`,
+    html: emailLayout("Coordina la entrega de tu equipo", body, businessName),
+  };
+}

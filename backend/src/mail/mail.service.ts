@@ -4,6 +4,7 @@ import { EmailNotificationEvent } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   followUpMaintenanceEmail,
+  followUpPickupReminderEmail,
   followUpTestCheckEmail,
   orderReadyEmail,
   orderReceivedEmail,
@@ -297,6 +298,34 @@ export class MailService implements OnModuleInit {
         params.months === 12
           ? EmailNotificationEvent.FOLLOWUP_MAINTENANCE_12M
           : EmailNotificationEvent.FOLLOWUP_MAINTENANCE_6M,
+      to: params.to,
+      subject,
+      html,
+    });
+  }
+
+  /** Recordatorio a los 3 días de "listo para entrega" sin recoger — ver FollowUpsService. */
+  async sendFollowUpPickupReminder(params: {
+    repairOrderId: number;
+    to: string | null | undefined;
+    customerName: string;
+    orderCode: string;
+    deviceLabel: string;
+  }): Promise<void> {
+    const { businessName, whatsappNumber } = await this.businessSettings.getBrandingForDocuments();
+    const { subject, html } = followUpPickupReminderEmail({
+      customerName: params.customerName,
+      orderCode: params.orderCode,
+      deviceLabel: params.deviceLabel,
+      whatsappUrl: this.whatsappUrl(
+        whatsappNumber,
+        `Hola, soy ${params.customerName}. Quiero coordinar la entrega de mi equipo (orden ${params.orderCode}).`,
+      ),
+      businessName,
+    });
+    await this.send({
+      repairOrderId: params.repairOrderId,
+      event: EmailNotificationEvent.FOLLOWUP_PICKUP_REMINDER,
       to: params.to,
       subject,
       html,

@@ -1133,6 +1133,7 @@ enum EmailNotificationEvent {
   FOLLOWUP_TEST_CHECK // A los 3 días de la entrega: ¿cómo te fue con las pruebas?
   FOLLOWUP_MAINTENANCE_6M // A los 6 meses de la entrega: oferta de mantenimiento
   FOLLOWUP_MAINTENANCE_12M // Al año de la entrega: oferta de mantenimiento
+  FOLLOWUP_PICKUP_REMINDER // A los 3 días de "listo para entrega" sin que lo hayan recogido
 }
 
 enum EmailNotificationStatus {
