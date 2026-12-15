@@ -29,6 +29,12 @@ async function bootstrap() {
   app.enableCors({
     origin: frontendUrl ? frontendUrl.split(",") : true,
     credentials: true,
+    // Sin esto, el navegador recibe la cabecera pero se la oculta a
+    // `fetch()` por ser una respuesta cross-origin (frontend y backend
+    // viven en dominios distintos) — api.ts la lee para nombrar el
+    // archivo descargado con el nombre real que arma el backend (ej. con
+    // fecha), y sin exponerla silenciosamente cae al nombre de repuesto.
+    exposedHeaders: ["Content-Disposition"],
   });
 
   app.useGlobalPipes(

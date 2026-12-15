@@ -15,6 +15,7 @@ import {
   Spinner,
 } from "@/components/ui";
 import { formatCurrency } from "@/lib/format";
+import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 
 export function ProductsPage() {
   const [params, setParams] = useSearchParams();
@@ -55,7 +56,12 @@ export function ProductsPage() {
           <h1 className="text-xl font-semibold text-ink">Inventario</h1>
           <p className="text-sm text-ink-muted">Productos, repuestos y accesorios</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-start gap-2">
+          <DownloadPdfButton
+            path="/products/low-stock/export"
+            filename="stock-bajo.xlsx"
+            label="Descargar stock bajo (Excel)"
+          />
           <Button variant="secondary" onClick={() => setShowCategories((s) => !s)}>
             {showCategories ? "Cerrar categorías" : "Categorías"}
           </Button>

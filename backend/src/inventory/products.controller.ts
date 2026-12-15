@@ -7,8 +7,10 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from "@nestjs/common";
 import { ProductsService } from "./products.service";
+import { LowStockExportService } from "./low-stock-export.service";
 import { CreateProductDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
 import { Roles } from "../auth/decorators/roles.decorator";
@@ -16,7 +18,10 @@ import { CurrentUser, AuthenticatedUser } from "../auth/decorators/current-user.
 
 @Controller("products")
 export class ProductsController {
-  constructor(private productsService: ProductsService) {}
+  constructor(
+    private productsService: ProductsService,
+    private lowStockExport: LowStockExportService,
+  ) {}
 
   @Post()
   @Roles("Administrador", "Inventario")
@@ -37,6 +42,17 @@ export class ProductsController {
       search,
       categoryId: categoryId ? Number(categoryId) : undefined,
       lowStockOnly: lowStockOnly === "true",
+    });
+  }
+
+  // GET /products/low-stock/export — descarga el Excel de stock bajo.
+  // Va antes de ":id" para que Nest no intente leer "low-stock" como id.
+  @Get("low-stock/export")
+  async exportLowStock() {
+    const { buffer, filename } = await this.lowStockExport.generate();
+    return new StreamableFile(buffer, {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      disposition: `attachment; filename="${filename}"`,
     });
   }
 

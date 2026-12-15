@@ -5,10 +5,16 @@ import { ProductsController } from "./products.controller";
 import { ProductsService } from "./products.service";
 import { InventoryMovementsController } from "./inventory-movements.controller";
 import { InventoryMovementsService } from "./inventory-movements.service";
+import { LowStockExportService } from "./low-stock-export.service";
 
 @Module({
   controllers: [ProductCategoriesController, ProductsController, InventoryMovementsController],
-  providers: [ProductCategoriesService, ProductsService, InventoryMovementsService],
+  providers: [
+    ProductCategoriesService,
+    ProductsService,
+    InventoryMovementsService,
+    LowStockExportService,
+  ],
   // InventoryMovementsService se exporta porque repair-parts/ lo reutiliza
   // para descontar stock al usar un repuesto en una reparación, en vez de
   // duplicar la lógica de "nunca escribir stock directo". ProductsService
