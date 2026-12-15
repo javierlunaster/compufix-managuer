@@ -289,10 +289,30 @@ export class RepairOrdersService {
       customer: { select: { id: true, fullName: true, phone: true } },
       device: { select: { id: true, model: true, serialNumber: true } },
       technician: { select: { id: true, fullName: true } },
+      // Solo la transición más reciente a "listo para entrega" — no existe
+      // un campo propio para esa fecha (a diferencia de deliveryDate), así
+      // que se calcula de la bitácora de cambios de estado. Sirve para
+      // resaltar en la lista los equipos que llevan varios días listos sin
+      // que el cliente los reclame (ver mapListItem/RepairOrdersPage).
+      statusHistory: {
+        where: { newStatus: "READY_FOR_PICKUP" as const },
+        orderBy: { changedAt: "desc" as const },
+        take: 1,
+        select: { changedAt: true },
+      },
     } satisfies Prisma.RepairOrderInclude;
 
+    // Aplana statusHistory (solo existe en el include para calcular esta
+    // fecha) a un campo plano — así el frontend no necesita saber cómo se
+    // calculó, y la forma de la respuesta no cambia si mañana se agrega un
+    // campo propio para esto.
+    function mapListItem<T extends { statusHistory: { changedAt: Date }[] }>(order: T) {
+      const { statusHistory, ...rest } = order;
+      return { ...rest, readyForPickupSince: statusHistory[0]?.changedAt ?? null };
+    }
+
     if (!params.pendingBalance) {
-      const [data, total] = await Promise.all([
+      const [rows, total] = await Promise.all([
         this.prisma.repairOrder.findMany({
           where,
           include,
@@ -302,7 +322,7 @@ export class RepairOrdersService {
         }),
         this.prisma.repairOrder.count({ where }),
       ]);
-      return { data, total, page, pageSize };
+      return { data: rows.map(mapListItem), total, page, pageSize };
     }
 
     // El saldo (totalValue - paidAmount) es una comparación entre dos
@@ -321,7 +341,7 @@ export class RepairOrdersService {
     );
     const total = withPendingBalance.length;
     const start = (page - 1) * pageSize;
-    const data = withPendingBalance.slice(start, start + pageSize);
+    const data = withPendingBalance.slice(start, start + pageSize).map(mapListItem);
     return { data, total, page, pageSize };
   }
 

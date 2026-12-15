@@ -1,4 +1,14 @@
-import { IsHexColor, IsInt, IsOptional, IsString, IsNotEmpty, Min, MaxLength } from "class-validator";
+import {
+  IsEmail,
+  IsHexColor,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsNotEmpty,
+  Min,
+  MaxLength,
+  ValidateIf,
+} from "class-validator";
 
 // Todos opcionales a propósito: el formulario de Configuración envía solo
 // los campos que la persona editó, no una foto completa del objeto — así
@@ -119,4 +129,16 @@ export class UpdateBusinessSettingsDto {
   @IsInt()
   @Min(1)
   nextServiceJobAccountNumber?: number;
+
+  // Correo del taller donde avisar cuando un cliente aprueba o rechaza
+  // una cotización desde el portal (ver MailService.sendQuotationResponseNotice).
+  // ValidateIf (no IsOptional) a propósito: el formulario de Configuración
+  // manda "" para "lo dejé en blanco", no undefined, y "" no debe fallar
+  // la validación de @IsEmail — tratarlo como ausente es lo correcto
+  // (MailService ya revisa `if (!notificationEmail)`, así que "" y null
+  // se comportan igual para efectos prácticos).
+  @ValidateIf((o) => !!o.notificationEmail)
+  @IsEmail({}, { message: "El correo de notificaciones no es válido" })
+  @MaxLength(160)
+  notificationEmail?: string;
 }

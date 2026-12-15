@@ -9,6 +9,7 @@ import {
   followUpTestCheckEmail,
   orderReadyEmail,
   orderReceivedEmail,
+  quotationRespondedEmail,
   quotationSentEmail,
 } from "./templates";
 import { BusinessSettingsService } from "../business-settings/business-settings.service";
@@ -361,5 +362,50 @@ export class MailService implements OnModuleInit {
       subject,
       html,
     });
+  }
+
+  /**
+   * Aviso al TALLER (no al cliente) cuando alguien aprueba o rechaza una
+   * cotización desde el portal — ver CustomerPortalService. Se manda solo
+   * si Configuración tiene un correo de notificaciones; si no hay uno
+   * configurado, o si el envío falla, simplemente no pasa nada (la
+   * aprobación/rechazo del cliente ya quedó guardada de todas formas, eso
+   * nunca depende de que este correo salga). A diferencia de los correos
+   * al cliente, este no se registra en EmailNotification — esa tabla
+   * existe para dejarle constancia al cliente de lo que se le avisó a
+   * ÉL, no para el historial de avisos internos del taller.
+   */
+  async sendQuotationResponseNotice(params: {
+    quotationNumber: string;
+    adminPath: string;
+    customerName: string;
+    total: string;
+    approved: boolean;
+  }): Promise<void> {
+    const { businessName, notificationEmail } = await this.businessSettings.getOrCreate();
+    if (!notificationEmail || !this.client) return;
+
+    const { subject, html } = quotationRespondedEmail({
+      quotationNumber: params.quotationNumber,
+      customerName: params.customerName,
+      total: params.total,
+      approved: params.approved,
+      adminUrl: this.portalUrl(params.adminPath),
+      businessName,
+    });
+
+    try {
+      const { error } = await this.client.emails.send({
+        from: this.from,
+        to: notificationEmail,
+        subject,
+        html,
+      });
+      if (error) {
+        this.logger.error(`No se pudo enviar el aviso de cotización respondida: ${error.message}`);
+      }
+    } catch (err) {
+      this.logger.error(`No se pudo enviar el aviso de cotización respondida: ${(err as Error).message}`);
+    }
   }
 }

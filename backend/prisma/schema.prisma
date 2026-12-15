@@ -70,6 +70,13 @@ model BusinessSettings {
   youtubeUrl      String?
   logoUrl         String?
 
+  // Correo del taller (no del cliente) donde avisar cuando un cliente
+  // aprueba o rechaza una cotización desde el portal — si queda vacío,
+  // simplemente no se manda ese aviso (igual que el resto de los correos
+  // de este sistema, es "mejor esfuerzo", nunca bloquea la respuesta del
+  // cliente).
+  notificationEmail String?
+
   // Color de marca — el único par que se deja personalizar (ver
   // tailwind.config.js: `accent`/`accent-strong` son las dos variables
   // CSS que de verdad distinguen la marca de un negocio del otro; el
@@ -151,6 +158,12 @@ model User {
   roleId       Int
   role         Role         @relation(fields: [roleId], references: [id])
   specialty    String? // solo aplica a técnicos, texto libre por ahora
+  // Obliga a cambiar la contraseña en el próximo login — se activa al
+  // crear el usuario con una clave que otro ya conoce (la de ejemplo del
+  // seed, o una que le asignó un administrador) y se apaga sola la
+  // primera vez que la persona cambia su propia contraseña (ver
+  // AuthService.changePassword).
+  mustChangePassword Boolean @default(false)
   status       RecordStatus @default(ACTIVE)
   createdAt    DateTime     @default(now())
 
@@ -994,6 +1007,12 @@ model CustomerQuotation {
   total           Decimal         @db.Decimal(12, 2)
   validUntil      DateTime?
   notes           String?
+
+  // Cuándo el cliente aprobó o rechazó desde el portal — queda null
+  // mientras sigue sin respuesta, y también para cotizaciones que el
+  // personal mismo marcó como aprobada/rechazada desde el panel (esa vía
+  // no pasa por aquí, solo /portal/.../approve|reject).
+  respondedAt DateTime?
 
   // Si el cliente tiene varios equipos cada uno con su propia cotización
   // y pide un solo total unificado (ver QuotationGroupsService), se

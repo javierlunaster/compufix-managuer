@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type {
@@ -24,11 +25,12 @@ import {
   Select,
   Spinner,
 } from "@/components/ui";
-import { formatCurrency, formatDate, toDateInputValue } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime, toDateInputValue } from "@/lib/format";
 
 export function QuotationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const {
     data: quotation,
     loading,
@@ -57,6 +59,11 @@ export function QuotationDetailPage() {
   // vez aprobada, rechazada, vencida o convertida, se bloquea.
   const isEditable =
     quotation.status === "DRAFT" || quotation.status === "SENT" || quotation.status === "PENDING";
+  // Eliminar la cotización por completo queda restringido por rol en el
+  // backend (ver QuotationsController) — se oculta el botón para los
+  // demás roles en vez de dejarlos tocarlo y recibir un error.
+  const canDelete =
+    user?.role === "Administrador" || user?.role === "Gerente" || user?.role === "Ventas";
 
   async function handleStatusChange(newStatus: QuotationStatus) {
     if (!newStatus) return;
@@ -166,6 +173,11 @@ export function QuotationDetailPage() {
             <span className="font-mono text-xs uppercase text-ink-muted">
               {QUOTATION_STATUS_LABELS[quotation.status]}
             </span>
+            {quotation.respondedAt && (
+              <span className="text-xs text-ink-muted">
+                Respondida el {formatDateTime(quotation.respondedAt)}
+              </span>
+            )}
             <DownloadPdfButton
               path={`/quotations/${quotation.id}/document`}
               filename={`cotizacion-${quotation.quotationNumber}.pdf`}
@@ -201,6 +213,7 @@ export function QuotationDetailPage() {
               </button>
             )}
             {quotation.status !== "CONVERTED" &&
+              canDelete &&
               (confirmingRemove ? (
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-ink-muted">¿Retirar esta cotización?</span>

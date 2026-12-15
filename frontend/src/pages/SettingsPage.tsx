@@ -505,6 +505,15 @@ function BrandingForm({
           </Field>
         </div>
 
+        <Field label="Correo para avisos del taller (cuando un cliente aprueba o rechaza una cotización)">
+          <Input
+            type="email"
+            value={fields.notificationEmail ?? ""}
+            onChange={(e) => set("notificationEmail", e.target.value)}
+            placeholder="ej. taller@tudominio.com"
+          />
+        </Field>
+
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Dirección (línea 1)">
             <Input value={fields.addressLine1 ?? ""} onChange={(e) => set("addressLine1", e.target.value)} />

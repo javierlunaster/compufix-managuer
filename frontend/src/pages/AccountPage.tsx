@@ -27,7 +27,7 @@ export function AccountPage() {
   );
 }
 
-function ChangeOwnPasswordForm() {
+export function ChangeOwnPasswordForm({ onSaved }: { onSaved?: () => void }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -52,6 +52,7 @@ function ChangeOwnPasswordForm() {
       setNewPassword("");
       setConfirmPassword("");
       setDone(true);
+      onSaved?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cambiar la contraseña");
     } finally {

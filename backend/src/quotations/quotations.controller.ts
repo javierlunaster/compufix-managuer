@@ -16,6 +16,7 @@ import { UpdateQuotationDto } from "./dto/update-quotation.dto";
 import { UpdateQuotationStatusDto } from "./dto/update-quotation-status.dto";
 import { CreateQuotationItemDto } from "./dto/create-quotation-item.dto";
 import { AssignQuotationOrderDto } from "./dto/assign-quotation-order.dto";
+import { Roles } from "../auth/decorators/roles.decorator";
 import { CurrentUser, AuthenticatedUser } from "../auth/decorators/current-user.decorator";
 
 @Controller("quotations")
@@ -82,7 +83,13 @@ export class QuotationsController {
     return this.quotationsService.removeItem(id, itemId, actingUser.id);
   }
 
+  // Eliminar una cotización completa es lo más difícil de deshacer de
+  // este controlador (a diferencia de quitar un ítem suelto, que sigue
+  // abierto) — por eso es la única acción restringida por rol aquí; crear
+  // y editar siguen abiertos para que un técnico pueda seguir armando la
+  // cotización durante el diagnóstico, como ya funciona hoy.
   @Delete(":id")
+  @Roles("Administrador", "Gerente", "Ventas")
   remove(@Param("id", ParseIntPipe) id: number, @CurrentUser() actingUser: AuthenticatedUser) {
     return this.quotationsService.remove(id, actingUser.id);
   }

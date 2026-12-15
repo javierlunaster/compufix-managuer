@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Customer, Paginated, PaymentMethod, PendingSale, Product, Sale } from "@/lib/types";
@@ -28,6 +29,16 @@ type DraftItem = {
 };
 
 export function SalesPage() {
+  const { user } = useAuth();
+  // Registrar y anular ventas queda restringido por rol en el backend
+  // (ver SalesController) — se oculta el formulario y el botón para los
+  // demás roles en vez de dejarlos usarlos y recibir un error. Consultar
+  // la lista sigue abierto para cualquiera.
+  const canManageSales =
+    user?.role === "Administrador" ||
+    user?.role === "Gerente" ||
+    user?.role === "Recepción" ||
+    user?.role === "Ventas";
   const { data: sales, loading, error, reload } = useFetch(() => api.get<Sale[]>("/sales"), []);
   const {
     data: pendingSales,
@@ -133,6 +144,7 @@ export function SalesPage() {
         <p className="text-sm text-ink-muted">Venta rápida de repuestos y accesorios de mostrador</p>
       </div>
 
+      {canManageSales && (
       <Card>
         <CardHeader title="Nueva venta" />
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
@@ -262,6 +274,7 @@ export function SalesPage() {
           </Button>
         </form>
       </Card>
+      )}
 
       <PendingSalesCard sales={pendingSales} loading={pendingLoading} onChanged={reloadAll} />
 
@@ -319,7 +332,7 @@ export function SalesPage() {
                           filename={`recibo-venta-${s.invoiceNumber ?? s.id}.pdf`}
                           label="Recibo"
                         />
-                        {s.status === "ACTIVE" && (
+                        {s.status === "ACTIVE" && canManageSales && (
                           <button onClick={() => handleCancel(s.id)} className="text-xs text-danger hover:underline">
                             Cancelar
                           </button>

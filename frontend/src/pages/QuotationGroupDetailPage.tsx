@@ -6,7 +6,7 @@ import type { QuotationGroupDetail, QuotationStatus } from "@/lib/types";
 import { QUOTATION_STATUS_LABELS } from "@/lib/types";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import { Button, Card, CardHeader, EmptyState, ErrorBanner, Spinner } from "@/components/ui";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 
 const STATUS_COLOR: Record<QuotationStatus, string> = {
   DRAFT: "text-ink-muted",
@@ -156,9 +156,14 @@ export function QuotationGroupDetailPage() {
                     )}
                   </div>
                   <span className="tabular text-ink">{formatCurrency(q.total)}</span>
-                  <span className={`font-mono text-xs uppercase ${STATUS_COLOR[q.status]}`}>
-                    {QUOTATION_STATUS_LABELS[q.status]}
-                  </span>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <span className={`font-mono text-xs uppercase ${STATUS_COLOR[q.status]}`}>
+                      {QUOTATION_STATUS_LABELS[q.status]}
+                    </span>
+                    {q.respondedAt && (
+                      <span className="text-[11px] text-ink-muted">{formatDateTime(q.respondedAt)}</span>
+                    )}
+                  </div>
                 </Link>
               </li>
             ))}

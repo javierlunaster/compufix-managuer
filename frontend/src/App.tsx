@@ -43,7 +43,7 @@ import { WarrantyDetailPage } from "@/pages/WarrantyDetailPage";
 import { UsersPage } from "@/pages/UsersPage";
 import { CatalogsPage } from "@/pages/CatalogsPage";
 import { UserDetailPage } from "@/pages/UserDetailPage";
-import { AccountPage } from "@/pages/AccountPage";
+import { AccountPage, ChangeOwnPasswordForm } from "@/pages/AccountPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { DeviceDetailPage } from "@/pages/DeviceDetailPage";
 import { LandingPage } from "@/pages/LandingPage";
@@ -51,6 +51,28 @@ import { CatalogPage } from "@/pages/CatalogPage";
 import { FinancePage } from "@/pages/FinancePage";
 import { ScrapBoardsPage } from "@/pages/ScrapBoardsPage";
 import { ScrapBoardDetailPage } from "@/pages/ScrapBoardDetailPage";
+
+// Pantalla completa que bloquea el resto de la app hasta que la persona
+// cambie la contraseña que le asignaron (la de ejemplo del seed, o una
+// que le dio un administrador) — se muestra en vez de Layout/children,
+// no encima, para que no haya forma de esquivarla navegando a otra ruta.
+function ForcedPasswordChangeScreen() {
+  const { updateUser } = useAuth();
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+      <div className="w-full max-w-md space-y-4">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">Cambia tu contraseña</h1>
+          <p className="text-sm text-ink-muted">
+            Por seguridad, debes definir una contraseña propia antes de continuar.
+          </p>
+        </div>
+        <ChangeOwnPasswordForm onSaved={() => updateUser({ mustChangePassword: false })} />
+      </div>
+    </div>
+  );
+}
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -61,6 +83,9 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
   }
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  if (user.mustChangePassword) {
+    return <ForcedPasswordChangeScreen />;
   }
   return (
     <Layout>

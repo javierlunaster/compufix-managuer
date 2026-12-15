@@ -1,8 +1,10 @@
 import { Injectable, BadRequestException, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { QuotationStatus, RepairStatus } from "@prisma/client";
+import { CustomerQuotation, QuotationStatus, RepairStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { RepairOrdersService } from "../repair-orders/repair-orders.service";
+import { MailService } from "../mail/mail.service";
+import { formatCurrency } from "../common/utils/format.util";
 import { CustomerPortalLoginDto } from "./dto/customer-portal-login.dto";
 
 @Injectable()
@@ -11,6 +13,7 @@ export class CustomerPortalService {
     private prisma: PrismaService,
     private jwt: JwtService,
     private repairOrders: RepairOrdersService,
+    private mail: MailService,
   ) {}
 
   /**
@@ -311,19 +314,60 @@ export class CustomerPortalService {
    * que se dispare un movimiento de inventario real sin supervisión.
    */
   async approveMyQuotation(customerId: number, quotationId: number) {
-    await this.ensureOwnedAndApprovable(customerId, quotationId);
-    return this.prisma.customerQuotation.update({
+    const quotation = await this.ensureOwnedAndApprovable(customerId, quotationId);
+    const updated = await this.prisma.customerQuotation.update({
       where: { id: quotationId },
-      data: { status: QuotationStatus.APPROVED },
+      data: { status: QuotationStatus.APPROVED, respondedAt: new Date() },
     });
+    await this.notifyShopOfResponse(quotation, true);
+    return updated;
   }
 
   async rejectMyQuotation(customerId: number, quotationId: number) {
-    await this.ensureOwnedAndApprovable(customerId, quotationId);
-    return this.prisma.customerQuotation.update({
+    const quotation = await this.ensureOwnedAndApprovable(customerId, quotationId);
+    const updated = await this.prisma.customerQuotation.update({
       where: { id: quotationId },
-      data: { status: QuotationStatus.REJECTED },
+      data: { status: QuotationStatus.REJECTED, respondedAt: new Date() },
     });
+    await this.notifyShopOfResponse(quotation, false);
+    return updated;
+  }
+
+  // Mejor esfuerzo, igual que el resto de los correos de este sistema: si
+  // falla, no se relanza — la aprobación/rechazo del cliente ya quedó
+  // guardada de todas formas y eso es lo que de verdad importa.
+  private async notifyShopOfResponse(quotation: CustomerQuotation, approved: boolean) {
+    try {
+      const customer = await this.prisma.customer.findUnique({ where: { id: quotation.customerId } });
+      await this.mail.sendQuotationResponseNotice({
+        adminPath: `/quotations/${quotation.id}`,
+        quotationNumber: quotation.quotationNumber,
+        customerName: customer?.fullName ?? "Un cliente",
+        total: formatCurrency(quotation.total),
+        approved,
+      });
+    } catch {
+      // Ya registrado dentro de MailService — no hay nada más que hacer aquí.
+    }
+  }
+
+  private async notifyShopOfGroupResponse(
+    group: { id: number; groupNumber: string; customerId: number; quotations: { total: unknown }[] },
+    approved: boolean,
+  ) {
+    try {
+      const customer = await this.prisma.customer.findUnique({ where: { id: group.customerId } });
+      const total = group.quotations.reduce((sum, q) => sum + Number(q.total), 0);
+      await this.mail.sendQuotationResponseNotice({
+        adminPath: `/quotation-groups/${group.id}`,
+        quotationNumber: group.groupNumber,
+        customerName: customer?.fullName ?? "Un cliente",
+        total: formatCurrency(total),
+        approved,
+      });
+    } catch {
+      // Ya registrado dentro de MailService — no hay nada más que hacer aquí.
+    }
   }
 
   // --- Cotizaciones unificadas (QuotationGroup) -------------------------
@@ -424,8 +468,9 @@ export class CustomerPortalService {
     const group = await this.ensureGroupOwnedAndApprovable(customerId, groupId);
     await this.prisma.customerQuotation.updateMany({
       where: { id: { in: group.quotations.map((q) => q.id) } },
-      data: { status: QuotationStatus.APPROVED },
+      data: { status: QuotationStatus.APPROVED, respondedAt: new Date() },
     });
+    await this.notifyShopOfGroupResponse(group, true);
     return this.findMyQuotationGroupDetail(customerId, groupId);
   }
 
@@ -433,8 +478,9 @@ export class CustomerPortalService {
     const group = await this.ensureGroupOwnedAndApprovable(customerId, groupId);
     await this.prisma.customerQuotation.updateMany({
       where: { id: { in: group.quotations.map((q) => q.id) } },
-      data: { status: QuotationStatus.REJECTED },
+      data: { status: QuotationStatus.REJECTED, respondedAt: new Date() },
     });
+    await this.notifyShopOfGroupResponse(group, false);
     return this.findMyQuotationGroupDetail(customerId, groupId);
   }
 

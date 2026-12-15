@@ -238,3 +238,31 @@ export function followUpBalanceReminderEmail(params: {
     html: emailLayout("Tienes un saldo pendiente", body, businessName),
   };
 }
+
+/**
+ * A diferencia de todos los correos de arriba (van AL cliente), este es
+ * para el taller mismo: avisa que un cliente acaba de aprobar o rechazar
+ * una cotización desde el portal, para que alguien del personal actúe
+ * (convertir en orden si fue aprobada, o simplemente enterarse si fue
+ * rechazada) sin tener que estar revisando el panel a cada rato.
+ */
+export function quotationRespondedEmail(params: {
+  quotationNumber: string;
+  customerName: string;
+  total: string;
+  approved: boolean;
+  adminUrl: string;
+  businessName: string;
+}): { subject: string; html: string } {
+  const { quotationNumber, customerName, total, approved, adminUrl, businessName } = params;
+  const verb = approved ? "aprobó" : "rechazó";
+  const body = `
+    <p>${customerName} ${verb} la cotización <strong>${quotationNumber}</strong> (${total}) desde el portal.</p>
+    ${approved ? "<p>Puedes convertirla en orden de reparación cuando esté lista.</p>" : ""}
+    ${portalButton(adminUrl, "Ver la cotización")}
+  `;
+  return {
+    subject: `Cotización ${quotationNumber} ${approved ? "aprobada" : "rechazada"} por el cliente`,
+    html: emailLayout(`Cotización ${approved ? "aprobada" : "rechazada"}`, body, businessName),
+  };
+}

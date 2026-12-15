@@ -49,6 +49,7 @@ async function main() {
       username: "admin",
       passwordHash,
       roleId: roles["Administrador"],
+      mustChangePassword: true,
     },
   });
 

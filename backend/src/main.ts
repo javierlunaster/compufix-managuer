@@ -14,6 +14,16 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Railway pone el tráfico detrás de su propio proxy (un solo salto)
+  // antes de llegar aquí. Sin esto, Express ve a Railway como el origen
+  // de cada request — @nestjs/throttler (ver ThrottlerModule en
+  // app.module.ts) termina contando los intentos de TODOS los usuarios
+  // como si fueran uno solo, así que varios inicios de sesión seguidos de
+  // personas distintas bloquean a todo el mundo. `1` confía solo en ese
+  // primer salto (la cabecera X-Forwarded-For de Railway), no en una
+  // cadena arbitraria que cualquiera podría falsificar.
+  app.set("trust proxy", 1);
+
   // Las fotos de evidencia (Fase 15) ya no se sirven desde este servidor:
   // viven en Supabase Storage (ver storage/storage.service.ts) y el
   // frontend las carga directo desde ahí, así que no hace falta

@@ -39,6 +39,7 @@ export type AuthUser = {
   fullName: string;
   username: string;
   role: string;
+  mustChangePassword: boolean;
 };
 
 export type Customer = {
@@ -126,6 +127,9 @@ export type RepairOrderListItem = {
   customer: { id: number; fullName: string; phone?: string | null };
   device: { id: number; model?: string | null; serialNumber?: string | null };
   technician?: { id: number; fullName: string } | null;
+  // Cuándo pasó a "Listo para entrega" por última vez — null si nunca ha
+  // estado en ese estado. Ver RepairOrdersService.findAll (mapListItem).
+  readyForPickupSince?: string | null;
 };
 
 export type StatusHistoryEntry = {
@@ -607,6 +611,7 @@ export type QuotationDetail = {
   total: string;
   validUntil?: string | null;
   notes?: string | null;
+  respondedAt?: string | null;
   customer: { id: number; fullName: string; phone?: string | null };
   sourceOrder?: { id: number; orderCode: string; status: string } | null;
   group?: { id: number; groupNumber: string } | null;
@@ -624,6 +629,7 @@ export type QuotationGroupMember = {
   quotationNumber: string;
   status: QuotationStatus;
   total: string;
+  respondedAt?: string | null;
   sourceOrder?: { id: number; orderCode: string; status?: string } | null;
   items?: QuotationItem[];
 };
@@ -1000,6 +1006,7 @@ export type BusinessSettings = {
   instagramUrl?: string | null;
   youtubeUrl?: string | null;
   logoUrl?: string | null;
+  notificationEmail?: string | null;
   accentColor: string;
   accentStrongColor: string;
   // Servicios externos (ver ServiceJobsService/DocumentsService en el

@@ -48,6 +48,7 @@ export class AuthService {
         fullName: user.fullName,
         username: user.username,
         role: user.role.name,
+        mustChangePassword: user.mustChangePassword,
       },
     };
   }
@@ -68,7 +69,7 @@ export class AuthService {
     const newHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.user.update({
       where: { id: userId },
-      data: { passwordHash: newHash },
+      data: { passwordHash: newHash, mustChangePassword: false },
     });
 
     return { message: "Contraseña actualizada correctamente" };

@@ -127,30 +127,45 @@ export function RepairOrdersPage() {
                 <th className="px-4 py-2">Cliente</th>
                 <th className="px-4 py-2">Equipo</th>
                 <th className="px-4 py-2">Ingreso</th>
+                <th className="px-4 py-2">Días en taller</th>
                 <th className="px-4 py-2">Estado</th>
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
-                <tr key={o.id} className="border-b border-border last:border-0 hover:bg-surface-raised">
-                  <td className="px-4 py-3">
-                    <Link to={`/repair-orders/${o.id}`} className="font-mono tabular text-accent">
-                      {o.orderCode}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-ink">{o.customer.fullName}</td>
-                  <td className="px-4 py-3 text-ink-muted">
-                    {o.device.model ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 tabular text-ink-muted">{formatDate(o.entryDate)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusPill status={o.status} />
-                      <BalancePill totalValue={o.totalValue} paidAmount={o.paidAmount} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {orders.map((o) => {
+                const unclaimed = isUnclaimedPickup(o);
+                return (
+                  <tr
+                    key={o.id}
+                    className={`border-b border-border last:border-0 hover:bg-surface-raised ${
+                      unclaimed ? "bg-warning/10" : ""
+                    }`}
+                  >
+                    <td className="px-4 py-3">
+                      <Link to={`/repair-orders/${o.id}`} className="font-mono tabular text-accent">
+                        {o.orderCode}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-ink">{o.customer.fullName}</td>
+                    <td className="px-4 py-3 text-ink-muted">
+                      {o.device.model ?? "—"}
+                    </td>
+                    <td className="px-4 py-3 tabular text-ink-muted">{formatDate(o.entryDate)}</td>
+                    <td className="px-4 py-3 tabular text-ink-muted">{daysInShop(o)}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusPill status={o.status} />
+                        <BalancePill totalValue={o.totalValue} paidAmount={o.paidAmount} />
+                        {unclaimed && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
+                            Sin reclamar
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -167,6 +182,27 @@ export function RepairOrdersPage() {
       </Card>
     </div>
   );
+}
+
+// El equipo deja de "estar en el taller" cuando se entrega o se cancela
+// la orden — en esos casos no tiene sentido seguir contando días.
+const NOT_IN_SHOP: RepairStatus[] = ["DELIVERED", "CANCELLED"];
+
+function daysInShop(o: RepairOrderListItem): string {
+  if (NOT_IN_SHOP.includes(o.status)) return "—";
+  const days = Math.floor((Date.now() - new Date(o.entryDate).getTime()) / 86_400_000);
+  return `${Math.max(days, 0)} d`;
+}
+
+// Mismo umbral que ya usa FollowUpsService para el recordatorio automático
+// de recogida (3 días listo sin que lo reclamen) — así la fila se resalta
+// justo cuando el cliente ya recibió ese aviso y sigue sin pasar.
+const UNCLAIMED_PICKUP_DAYS = 3;
+
+function isUnclaimedPickup(o: RepairOrderListItem): boolean {
+  if (o.status !== "READY_FOR_PICKUP" || !o.readyForPickupSince) return false;
+  const days = (Date.now() - new Date(o.readyForPickupSince).getTime()) / 86_400_000;
+  return days >= UNCLAIMED_PICKUP_DAYS;
 }
 
 /**
