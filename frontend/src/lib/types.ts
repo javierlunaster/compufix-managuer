@@ -459,6 +459,51 @@ export type Product = {
   photos?: Attachment[];
 };
 
+// --- Rotación de inventario ---------------------------------------------
+// "Rotación" = unidades vendidas + usadas en reparaciones + usadas en
+// servicios externos en el periodo — ver TurnoverReportService en el
+// backend. La clasificación es relativa al propio catálogo (terciles),
+// no un umbral fijo.
+export type TurnoverClassification = "ALTA" | "MEDIA" | "BAJA" | "SIN_MOVIMIENTO";
+export type TurnoverPriority = "REABASTECER" | "REVISAR_SIN_MOVIMIENTO" | null;
+
+export const TURNOVER_CLASSIFICATION_LABELS: Record<TurnoverClassification, string> = {
+  ALTA: "Alta rotación",
+  MEDIA: "Rotación media",
+  BAJA: "Baja rotación",
+  SIN_MOVIMIENTO: "Sin movimiento",
+};
+
+export type TurnoverRow = {
+  productId: number;
+  sku: string;
+  description: string;
+  category: string;
+  brand?: string | null;
+  stock: number;
+  minStock: number;
+  inventoryValue: number;
+  unitsOut: number;
+  avgDailyOut: number;
+  daysOfStockRemaining: number | null;
+  classification: TurnoverClassification;
+  priority: TurnoverPriority;
+};
+
+export type TurnoverReport = {
+  days: number;
+  generatedAt: string;
+  summary: {
+    alta: number;
+    media: number;
+    baja: number;
+    sinMovimiento: number;
+    valorInmovilizado: number;
+  };
+  top: { description: string; unitsOut: number }[];
+  products: TurnoverRow[];
+};
+
 export type ProductCategory = { id: number; name: string };
 
 export type InventoryMovement = {

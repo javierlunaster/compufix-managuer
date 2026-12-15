@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import { ProductsService } from "./products.service";
 import { LowStockExportService } from "./low-stock-export.service";
+import { TurnoverReportService } from "./turnover-report.service";
 import { CreateProductDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
 import { Roles } from "../auth/decorators/roles.decorator";
@@ -21,6 +22,7 @@ export class ProductsController {
   constructor(
     private productsService: ProductsService,
     private lowStockExport: LowStockExportService,
+    private turnoverReport: TurnoverReportService,
   ) {}
 
   @Post()
@@ -50,6 +52,24 @@ export class ProductsController {
   @Get("low-stock/export")
   async exportLowStock() {
     const { buffer, filename } = await this.lowStockExport.generate();
+    return new StreamableFile(buffer, {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      disposition: `attachment; filename="${filename}"`,
+    });
+  }
+
+  // GET /products/turnover-report?days=90 — ver TurnoverReportService.
+  // Igual que low-stock/export, va antes de ":id".
+  @Get("turnover-report")
+  async getTurnoverReport(@Query("days") days?: string) {
+    return this.turnoverReport.getReport(days ? Number(days) : 90);
+  }
+
+  @Get("turnover-report/export")
+  async exportTurnoverReport(@Query("days") days?: string) {
+    const { buffer, filename } = await this.turnoverReport.exportExcel(
+      days ? Number(days) : 90,
+    );
     return new StreamableFile(buffer, {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       disposition: `attachment; filename="${filename}"`,

@@ -22,6 +22,7 @@ import { RepairOrdersPage } from "@/pages/RepairOrdersPage";
 import { NewRepairOrderPage } from "@/pages/NewRepairOrderPage";
 import { RepairOrderDetailPage } from "@/pages/RepairOrderDetailPage";
 import { ProductsPage } from "@/pages/ProductsPage";
+import { InventoryTurnoverPage } from "@/pages/InventoryTurnoverPage";
 import { ProductDetailPage } from "@/pages/ProductDetailPage";
 import { QuotationsPage } from "@/pages/QuotationsPage";
 import { NewQuotationPage } from "@/pages/NewQuotationPage";
@@ -152,6 +153,7 @@ function AppRoutes() {
       <Route path="/repair-orders/new" element={<ProtectedLayout><NewRepairOrderPage /></ProtectedLayout>} />
       <Route path="/repair-orders/:id" element={<ProtectedLayout><RepairOrderDetailPage /></ProtectedLayout>} />
       <Route path="/inventory" element={<ProtectedLayout><ProductsPage /></ProtectedLayout>} />
+      <Route path="/inventory/turnover" element={<ProtectedLayout><InventoryTurnoverPage /></ProtectedLayout>} />
       <Route path="/inventory/:id" element={<ProtectedLayout><ProductDetailPage /></ProtectedLayout>} />
       <Route path="/quotations" element={<ProtectedLayout><QuotationsPage /></ProtectedLayout>} />
       <Route path="/quotations/new" element={<ProtectedLayout><NewQuotationPage /></ProtectedLayout>} />

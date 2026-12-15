@@ -62,6 +62,9 @@ export function ProductsPage() {
             filename="stock-bajo.xlsx"
             label="Descargar stock bajo (Excel)"
           />
+          <Link to="/inventory/turnover">
+            <Button variant="secondary">Rotación de inventario</Button>
+          </Link>
           <Button variant="secondary" onClick={() => setShowCategories((s) => !s)}>
             {showCategories ? "Cerrar categorías" : "Categorías"}
           </Button>
