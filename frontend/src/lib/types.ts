@@ -488,6 +488,18 @@ export type TurnoverRow = {
   daysOfStockRemaining: number | null;
   classification: TurnoverClassification;
   priority: TurnoverPriority;
+  suggestedOrderQty: number | null;
+};
+
+// Agrupa las filas por categoría o por marca — para decidir en qué línea
+// de producto enfocar el presupuesto de compras, no solo producto por
+// producto.
+export type TurnoverGroupRow = {
+  name: string;
+  productCount: number;
+  unitsOut: number;
+  inventoryValue: number;
+  altaCount: number;
 };
 
 export type TurnoverReport = {
@@ -501,8 +513,12 @@ export type TurnoverReport = {
     valorInmovilizado: number;
   };
   top: { description: string; unitsOut: number }[];
+  byCategory: TurnoverGroupRow[];
+  byBrand: TurnoverGroupRow[];
   products: TurnoverRow[];
 };
+
+export type ProductTurnoverTrendPoint = { month: string; unitsOut: number };
 
 export type ProductCategory = { id: number; name: string };
 

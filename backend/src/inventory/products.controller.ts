@@ -81,6 +81,16 @@ export class ProductsController {
     return this.productsService.findOne(id);
   }
 
+  // GET /products/:id/turnover-trend?months=6 — tendencia mensual de
+  // rotación de un producto puntual, ver TurnoverReportService.
+  @Get(":id/turnover-trend")
+  async getProductTurnoverTrend(
+    @Param("id", ParseIntPipe) id: number,
+    @Query("months") months?: string,
+  ) {
+    return this.turnoverReport.getProductTrend(id, months ? Number(months) : 6);
+  }
+
   @Patch(":id")
   @Roles("Administrador", "Inventario")
   update(

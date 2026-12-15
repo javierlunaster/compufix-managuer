@@ -20,7 +20,18 @@ export type TurnoverRow = {
   daysOfStockRemaining: number | null;
   classification: TurnoverClassification;
   priority: TurnoverPriority;
+  suggestedOrderQty: number | null;
 };
+
+export type TurnoverGroupRow = {
+  name: string;
+  productCount: number;
+  unitsOut: number;
+  inventoryValue: number;
+  altaCount: number;
+};
+
+export type MonthlyUnits = { month: string; unitsOut: number };
 
 // Movimientos que de verdad representan demanda del cliente (se vendió o
 // se usó en un trabajo) — no cuentan como "rotación" un ajuste de
@@ -31,6 +42,11 @@ const DEMAND_MOVEMENT_TYPES = [
   InventoryMovementType.USED_IN_REPAIR,
   InventoryMovementType.USED_IN_SERVICE_JOB,
 ];
+
+// Para la sugerencia de cantidad a pedir: cuántos días de stock se busca
+// cubrir con la próxima compra. Fijo por ahora (no configurable por
+// producto) — igual criterio de simplicidad que el resto del informe.
+const REORDER_COVERAGE_DAYS = 30;
 
 const CLASSIFICATION_LABELS: Record<TurnoverClassification, string> = {
   ALTA: "Alta",
@@ -46,12 +62,13 @@ const PRIORITY_LABELS: Record<Exclude<TurnoverPriority, null>, string> = {
 
 /**
  * Informe de rotación de inventario (apoya decisiones de compra: qué
- * reabastecer primero y qué producto ya no vale la pena mantener en
- * stock). La clasificación Alta/Media/Baja es relativa al propio
- * catálogo del taller en el periodo consultado (terciles sobre los
- * productos que sí tuvieron movimiento) — un umbral fijo como "más de 10
- * unidades" no tendría sentido igual para un cable de $5.000 que para
- * una tarjeta madre de $500.000.
+ * reabastecer primero, cuánto pedir, en qué categoría/marca enfocar el
+ * presupuesto y qué producto ya no vale la pena mantener en stock). La
+ * clasificación Alta/Media/Baja es relativa al propio catálogo del
+ * taller en el periodo consultado (terciles sobre los productos que sí
+ * tuvieron movimiento) — un umbral fijo como "más de 10 unidades" no
+ * tendría sentido igual para un cable de $5.000 que para una tarjeta
+ * madre de $500.000.
  */
 @Injectable()
 export class TurnoverReportService {
@@ -111,6 +128,15 @@ export class TurnoverReportService {
         priority = "REVISAR_SIN_MOVIMIENTO";
       }
 
+      // Cuánto pedir para cubrir REORDER_COVERAGE_DAYS de demanda a partir
+      // del stock que ya hay — sin consumo en el periodo no hay señal de
+      // demanda con la que sugerir nada (null, no 0: "no sabemos" es
+      // distinto de "no hace falta pedir").
+      const suggestedOrderQty =
+        avgDailyOut > 0
+          ? Math.max(0, Math.ceil(avgDailyOut * REORDER_COVERAGE_DAYS) - p.stock)
+          : null;
+
       return {
         productId: p.id,
         sku: p.sku,
@@ -126,8 +152,39 @@ export class TurnoverReportService {
           daysOfStockRemaining !== null ? Math.round(daysOfStockRemaining) : null,
         classification,
         priority,
+        suggestedOrderQty,
       };
     });
+  }
+
+  /**
+   * Agrupa las filas ya calculadas por categoría o por marca — para
+   * decidir en qué línea de producto enfocar el presupuesto de compras,
+   * no solo producto por producto. `keyFn` que devuelve null (ej. un
+   * producto sin marca) cae en "Sin marca"/"Sin categoría".
+   */
+  private groupRows(
+    rows: TurnoverRow[],
+    keyFn: (r: TurnoverRow) => string | null,
+    fallbackLabel: string,
+  ): TurnoverGroupRow[] {
+    const groups = new Map<string, TurnoverGroupRow>();
+    for (const r of rows) {
+      const name = keyFn(r) || fallbackLabel;
+      const existing = groups.get(name) ?? {
+        name,
+        productCount: 0,
+        unitsOut: 0,
+        inventoryValue: 0,
+        altaCount: 0,
+      };
+      existing.productCount += 1;
+      existing.unitsOut += r.unitsOut;
+      existing.inventoryValue += r.inventoryValue;
+      if (r.classification === "ALTA") existing.altaCount += 1;
+      groups.set(name, existing);
+    }
+    return Array.from(groups.values()).sort((a, b) => b.unitsOut - a.unitsOut);
   }
 
   async getReport(days: number) {
@@ -149,8 +206,47 @@ export class TurnoverReportService {
         valorInmovilizado: sinMovimiento.reduce((sum, r) => sum + r.inventoryValue, 0),
       },
       top: rows.slice(0, 10).map((r) => ({ description: r.description, unitsOut: r.unitsOut })),
+      byCategory: this.groupRows(rows, (r) => r.category, "Sin categoría"),
+      byBrand: this.groupRows(rows, (r) => r.brand, "Sin marca"),
       products: rows,
     };
+  }
+
+  /**
+   * Tendencia mensual de un producto — ¿su rotación va subiendo o
+   * bajando? A diferencia de otros gráficos por mes de este sistema (ver
+   * DashboardService), sí se rellenan con 0 los meses sin movimiento: un
+   * único punto flotando entre huecos se lee como "faltan datos", no
+   * como "ese mes no se vendió nada", y acá la distinción importa para
+   * leer bien la tendencia.
+   */
+  async getProductTrend(productId: number, months: number): Promise<MonthlyUnits[]> {
+    const rows = await this.prisma.$queryRaw<{ month: Date; total: bigint }[]>`
+      SELECT date_trunc('month', "createdAt") AS month, COALESCE(SUM(-quantity), 0)::bigint AS total
+      FROM inventory_movements
+      WHERE "productId" = ${productId}
+        AND type IN ('SALE', 'USED_IN_REPAIR', 'USED_IN_SERVICE_JOB')
+        AND quantity < 0
+        AND "createdAt" >= now() - (${months}::int || ' months')::interval
+      GROUP BY month
+      ORDER BY month ASC
+    `;
+
+    const byMonth = new Map<string, number>();
+    for (const r of rows) {
+      byMonth.set(r.month.toISOString().slice(0, 7), Number(r.total));
+    }
+
+    const result: MonthlyUnits[] = [];
+    const cursor = new Date();
+    cursor.setDate(1);
+    cursor.setMonth(cursor.getMonth() - (months - 1));
+    for (let i = 0; i < months; i++) {
+      const key = cursor.toISOString().slice(0, 7);
+      result.push({ month: `${key}-01T00:00:00.000Z`, unitsOut: byMonth.get(key) ?? 0 });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return result;
   }
 
   async exportExcel(days: number): Promise<{ buffer: Buffer; filename: string }> {
@@ -170,6 +266,7 @@ export class TurnoverReportService {
       "Días de stock restante",
       "Rotación",
       "Prioridad",
+      "Sugerido pedir",
     ];
 
     const toRow = (r: TurnoverRow) => [
@@ -185,12 +282,32 @@ export class TurnoverReportService {
       r.daysOfStockRemaining ?? "",
       CLASSIFICATION_LABELS[r.classification],
       r.priority ? PRIORITY_LABELS[r.priority] : "",
+      r.suggestedOrderQty ?? "",
     ];
 
     const detailSheet = XLSX.utils.aoa_to_sheet([header, ...rows.map(toRow)]);
-    detailSheet["!cols"] = [14, 50, 22, 14, 12, 12, 16, 14, 14, 18, 12, 24].map((wch) => ({
+    detailSheet["!cols"] = [14, 50, 22, 14, 12, 12, 16, 14, 14, 18, 12, 24, 14].map((wch) => ({
       wch,
     }));
+
+    const groupHeader = ["Nombre", "Productos", "Unidades movidas", "Valor en inventario", "Alta rotación"];
+    const toGroupRow = (g: TurnoverGroupRow) => [
+      g.name,
+      g.productCount,
+      g.unitsOut,
+      g.inventoryValue,
+      g.altaCount,
+    ];
+    const categorySheet = XLSX.utils.aoa_to_sheet([
+      groupHeader,
+      ...this.groupRows(rows, (r) => r.category, "Sin categoría").map(toGroupRow),
+    ]);
+    categorySheet["!cols"] = [28, 12, 16, 18, 14].map((wch) => ({ wch }));
+    const brandSheet = XLSX.utils.aoa_to_sheet([
+      groupHeader,
+      ...this.groupRows(rows, (r) => r.brand, "Sin marca").map(toGroupRow),
+    ]);
+    brandSheet["!cols"] = [28, 12, 16, 18, 14].map((wch) => ({ wch }));
 
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(
       new Date(),
@@ -205,6 +322,7 @@ export class TurnoverReportService {
         "Regla",
         "Rotación = unidades vendidas + usadas en reparaciones + usadas en servicios externos",
       ],
+      ["Sugerido pedir", `Para cubrir ${REORDER_COVERAGE_DAYS} días de demanda al ritmo actual`],
       [],
       ["Alta rotación", rows.filter((r) => r.classification === "ALTA").length],
       ["Rotación media", rows.filter((r) => r.classification === "MEDIA").length],
@@ -217,6 +335,8 @@ export class TurnoverReportService {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, summarySheet, "Resumen");
     XLSX.utils.book_append_sheet(workbook, detailSheet, "Detalle");
+    XLSX.utils.book_append_sheet(workbook, categorySheet, "Por categoría");
+    XLSX.utils.book_append_sheet(workbook, brandSheet, "Por marca");
 
     const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
     return { buffer, filename: `rotacion-inventario-${days}d-${today}.xlsx` };
