@@ -39,6 +39,7 @@ export class PaymentsService {
     }
 
     let category = "Abonos";
+    let orderCode: string | null = null;
 
     if (dto.repairOrderId) {
       const order = await this.prisma.repairOrder.findUnique({
@@ -53,6 +54,7 @@ export class PaymentsService {
         );
       }
       category = "Reparaciones";
+      orderCode = order.orderCode;
     }
 
     if (dto.saleId) {
@@ -69,7 +71,7 @@ export class PaymentsService {
       category = "Ventas";
     }
 
-    const payment = await this.prisma.$transaction(async (tx) => {
+    const { payment, cashRecorded } = await this.prisma.$transaction(async (tx) => {
       const created = await tx.payment.create({
         data: {
           customerId: dto.customerId,
@@ -97,19 +99,20 @@ export class PaymentsService {
         });
       }
 
-      await this.cash.recordIncomeIfRegisterOpen(tx, {
+      const movement = await this.cash.recordIncomeIfRegisterOpen(tx, {
         category,
         amount: dto.amount,
+        paymentMethod: dto.method,
         paymentId: created.id,
         userId: actingUserId,
         description: dto.repairOrderId
-          ? `Abono a orden #${dto.repairOrderId}`
+          ? `Abono a orden ${orderCode}`
           : dto.saleId
             ? `Pago de venta #${dto.saleId}`
             : `Abono general de ${customer.fullName}`,
       });
 
-      return created;
+      return { payment: created, cashRecorded: movement !== null };
     });
 
     await this.audit.log({
@@ -125,7 +128,10 @@ export class PaymentsService {
       },
     });
 
-    return payment;
+    // cashRecorded = false: no había caja abierta, así que el abono quedó
+    // en la orden pero no en Caja. El panel lo avisa y Caja lo lista en
+    // "Cobros sin caja" para pasarlo después.
+    return { ...payment, cashRecorded };
   }
 
   /**
@@ -179,14 +185,21 @@ export class PaymentsService {
         });
       }
 
-      if (!delta.isZero()) {
+      // Si cambió el monto o el método, y la caja donde quedó el ingreso
+      // sigue abierta, se ajusta ese movimiento (el método importa para
+      // el arqueo: solo el efectivo cuenta en el cajón).
+      const methodChanged = dto.method !== undefined && dto.method !== existing.method;
+      if (!delta.isZero() || methodChanged) {
         const openMovement = existing.cashMovements.find(
           (m) => m.cashRegister.status === "OPEN",
         );
         if (openMovement) {
           await tx.cashMovement.update({
             where: { id: openMovement.id },
-            data: { amount: { increment: delta } },
+            data: {
+              amount: delta.isZero() ? undefined : { increment: delta },
+              paymentMethod: methodChanged ? dto.method : undefined,
+            },
           });
         }
       }
@@ -254,6 +267,7 @@ export class PaymentsService {
       await this.cash.recordRefundExpenseIfRegisterOpen(tx, {
         category: "Devoluciones",
         amount: dto.amount,
+        paymentMethod: dto.method,
         repairOrderId: dto.repairOrderId,
         userId: actingUserId,
         description:

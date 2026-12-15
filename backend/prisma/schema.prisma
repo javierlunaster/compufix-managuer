@@ -1230,6 +1230,12 @@ model CashMovement {
   serviceJobId   Int?
   serviceJob     ServiceJob?      @relation(fields: [serviceJobId], references: [id])
   description    String?
+  // Cómo entró o salió el dinero. El arqueo de cierre solo espera en el
+  // cajón lo que fue en efectivo: Nequi, Bancolombia, transferencias y
+  // tarjeta no pasan por el cajón (ver CashService.close). Nulo solo en
+  // movimientos viejos que no se pudieron completar con la migración; se
+  // tratan como efectivo, igual que antes.
+  paymentMethod  PaymentMethod?
   date           DateTime         @default(now())
   userId         Int
   user           User             @relation(fields: [userId], references: [id])

@@ -14,7 +14,7 @@ import {
   Input,
   Spinner,
 } from "@/components/ui";
-import { formatDate } from "@/lib/format";
+import { formatDate, toDateInputValue } from "@/lib/format";
 
 export function WarrantyDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -95,7 +95,7 @@ export function WarrantyDetailPage() {
             </div>
           </dl>
           <div className="flex flex-wrap gap-3 border-t border-border p-4">
-            {warranty.status === "ACTIVE" && (
+            {warranty.status !== "CLAIMED" && (
               <Button variant="secondary" onClick={() => setEditing(true)}>
                 Editar cobertura
               </Button>
@@ -138,7 +138,7 @@ export function WarrantyDetailPage() {
         </Card>
       )}
 
-      {isExpired && warranty.status === "ACTIVE" && (
+      {(warranty.status === "EXPIRED" || (isExpired && warranty.status === "ACTIVE")) && (
         <p className="text-sm text-warning">
           Esta garantía venció el {formatDate(warranty.warrantyEndDate)} — ya no se puede reclamar.
         </p>
@@ -157,7 +157,7 @@ function EditWarrantyForm({
   onCancel: () => void;
 }) {
   const [coverageDescription, setCoverageDescription] = useState(warranty.coverageDescription);
-  const [warrantyEndDate, setWarrantyEndDate] = useState(warranty.warrantyEndDate.slice(0, 10));
+  const [warrantyEndDate, setWarrantyEndDate] = useState(toDateInputValue(warranty.warrantyEndDate));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

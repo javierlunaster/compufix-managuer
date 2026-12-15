@@ -1,5 +1,5 @@
 import { IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from "class-validator";
-import { CashMovementType } from "@prisma/client";
+import { CashMovementType, PaymentMethod } from "@prisma/client";
 
 export class CreateCashMovementDto {
   @IsEnum(CashMovementType, { message: "El tipo debe ser INCOME o EXPENSE" })
@@ -27,4 +27,10 @@ export class CreateCashMovementDto {
   @IsOptional()
   @IsInt()
   repairOrderId?: number;
+
+  // Efectivo si no se indica. Solo el efectivo cuenta para el arqueo del
+  // cajón (ver CashService.close).
+  @IsOptional()
+  @IsEnum(PaymentMethod, { message: "Método de pago no válido" })
+  paymentMethod?: PaymentMethod;
 }

@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query 
 import { PaymentStatus } from "@prisma/client";
 import { ServiceJobsService } from "./service-jobs.service";
 import { CreateServiceJobDto } from "./dto/create-service-job.dto";
+import { RecordUnrecordedDto } from "../cash/dto/record-unrecorded.dto";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { CurrentUser, AuthenticatedUser } from "../auth/decorators/current-user.decorator";
 
@@ -58,8 +59,12 @@ export class ServiceJobsController {
   // entrando a caja, pero mismo criterio que un abono normal: cualquier
   // personal lo puede registrar.
   @Post(":id/mark-client-paid")
-  markClientPaid(@Param("id", ParseIntPipe) id: number, @CurrentUser() actingUser: AuthenticatedUser) {
-    return this.serviceJobsService.markClientPaid(id, actingUser.id);
+  markClientPaid(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: RecordUnrecordedDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ) {
+    return this.serviceJobsService.markClientPaid(id, actingUser.id, dto.paymentMethod);
   }
 
   // Paga al técnico su comisión: dinero real saliendo de caja, restringido
@@ -68,8 +73,9 @@ export class ServiceJobsController {
   @Roles("Administrador", "Gerente")
   markTechnicianPaid(
     @Param("id", ParseIntPipe) id: number,
+    @Body() dto: RecordUnrecordedDto,
     @CurrentUser() actingUser: AuthenticatedUser,
   ) {
-    return this.serviceJobsService.markTechnicianPaid(id, actingUser.id);
+    return this.serviceJobsService.markTechnicianPaid(id, actingUser.id, dto.paymentMethod);
   }
 }

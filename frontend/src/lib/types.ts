@@ -782,6 +782,29 @@ export type CashMovementEntry = {
   date: string;
   user: { id: number; fullName: string };
   repairOrder?: { id: number; orderCode: string } | null;
+  paymentMethod?: string | null;
+};
+
+export type CashSummary = {
+  openingAmount: number;
+  byMethod: { method: string; income: number; expense: number; net: number }[];
+  cashIncome: number;
+  cashExpense: number;
+  otherIncome: number;
+  otherExpense: number;
+  expectedCash: number;
+};
+
+export type UnrecordedCollection = {
+  kind: "payment" | "sale" | "service-job";
+  id: number;
+  date: string;
+  amount: number;
+  paymentMethod: string | null;
+  customerName: string;
+  category: string;
+  label: string;
+  repairOrder: { id: number; orderCode: string } | null;
 };
 
 export type CashRegister = {
@@ -796,6 +819,7 @@ export type CashRegister = {
   openedBy: { id: number; fullName: string };
   closedBy?: { id: number; fullName: string } | null;
   movements?: CashMovementEntry[];
+  summary?: CashSummary;
 };
 
 export type DashboardSummary = {

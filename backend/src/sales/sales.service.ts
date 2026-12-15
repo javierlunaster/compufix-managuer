@@ -120,17 +120,20 @@ export class SalesService {
       // propio momento, no aquí. Mismo mecanismo que ya usan los abonos
       // (ver CashService.recordIncomeIfRegisterOpen), solo que con saleId
       // en vez de paymentId para este ingreso inicial.
+      let cashRecorded = true;
       if (paidAmount > 0) {
-        await this.cash.recordIncomeIfRegisterOpen(tx, {
+        const movement = await this.cash.recordIncomeIfRegisterOpen(tx, {
           category: "Ventas",
           amount: paidAmount,
+          paymentMethod: dto.paymentMethod,
           saleId: created.id,
           userId: actingUserId,
           description: `Venta${dto.customerId ? "" : " de mostrador"} #${created.id}`,
         });
+        cashRecorded = movement !== null;
       }
 
-      return created;
+      return { ...created, cashRecorded };
     });
 
     await this.audit.log({
@@ -141,7 +144,8 @@ export class SalesService {
       newValue: { total, customerId: dto.customerId },
     });
 
-    return this.findOne(sale.id);
+    // cashRecorded = false: no había caja abierta (ver PaymentsService.create).
+    return { ...(await this.findOne(sale.id)), cashRecorded: sale.cashRecorded };
   }
 
   async findAll(params: { customerId?: number; search?: string }) {
