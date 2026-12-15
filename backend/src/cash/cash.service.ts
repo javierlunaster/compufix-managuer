@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { CashMovementType } from "@prisma/client";
+import { CashMovementType, PaymentMethod } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { OpenCashRegisterDto } from "./dto/open-cash-register.dto";
 import { CloseCashRegisterDto } from "./dto/close-cash-register.dto";
 import { CreateCashMovementDto } from "./dto/create-cash-movement.dto";
+import { summarizeMovements } from "./cash-summary.util";
 
 // Mismo criterio que en InventoryMovementsService/RepairPartsService: un
 // tipo mínimo que acepta tanto `this.prisma` como el `tx` de una
@@ -70,14 +71,13 @@ export class CashService {
       throw new BadRequestException("Esta caja ya está cerrada");
     }
 
-    const income = register.movements
-      .filter((m) => m.type === CashMovementType.INCOME)
-      .reduce((sum, m) => sum + Number(m.amount), 0);
-    const expense = register.movements
-      .filter((m) => m.type === CashMovementType.EXPENSE)
-      .reduce((sum, m) => sum + Number(m.amount), 0);
-
-    const expectedAmount = Number(register.openingAmount) + income - expense;
+    // Solo el efectivo pasa por el cajón: antes se sumaban también los
+    // pagos por Nequi, Bancolombia, transferencia y tarjeta, y el
+    // esperado nunca podía cuadrar con lo contado.
+    const { expectedCash: expectedAmount } = summarizeMovements(
+      Number(register.openingAmount),
+      register.movements,
+    );
     const difference = dto.closingAmount - expectedAmount;
 
     const closed = await this.prisma.cashRegister.update({
@@ -103,8 +103,8 @@ export class CashService {
     return closed;
   }
 
-  findCurrent() {
-    return this.prisma.cashRegister.findFirst({
+  async findCurrent() {
+    const register = await this.prisma.cashRegister.findFirst({
       where: { status: "OPEN" },
       include: {
         movements: {
@@ -117,6 +117,26 @@ export class CashService {
         openedBy: { select: { id: true, fullName: true } },
       },
     });
+    if (!register) {
+      return null;
+    }
+    return {
+      ...register,
+      summary: summarizeMovements(Number(register.openingAmount), register.movements),
+    };
+  }
+
+  /**
+   * Para avisar en los formularios de cobro (abonos, ventas, servicios
+   * externos) que no hay caja abierta. Abierto a cualquier usuario: solo
+   * dice si hay caja, no muestra montos.
+   */
+  async getStatus() {
+    const current = await this.prisma.cashRegister.findFirst({
+      where: { status: "OPEN" },
+      select: { id: true, openedAt: true },
+    });
+    return { open: !!current, openedAt: current?.openedAt ?? null };
   }
 
   findAll() {
@@ -148,7 +168,10 @@ export class CashService {
     if (!register) {
       throw new NotFoundException("Caja no encontrada");
     }
-    return register;
+    return {
+      ...register,
+      summary: summarizeMovements(Number(register.openingAmount), register.movements),
+    };
   }
 
   /**
@@ -182,6 +205,7 @@ export class CashService {
         amount: dto.amount,
         description: dto.description,
         repairOrderId: dto.repairOrderId,
+        paymentMethod: dto.paymentMethod ?? PaymentMethod.CASH,
         userId: actingUserId,
       },
       include: { repairOrder: { select: { id: true, orderCode: true } } },
@@ -219,6 +243,7 @@ export class CashService {
       saleId?: number;
       userId: number;
       description?: string;
+      paymentMethod?: PaymentMethod | null;
     },
   ) {
     const current = await tx.cashRegister.findFirst({ where: { status: "OPEN" } });
@@ -235,6 +260,7 @@ export class CashService {
         paymentId: params.paymentId,
         saleId: params.saleId,
         description: params.description,
+        paymentMethod: params.paymentMethod ?? PaymentMethod.CASH,
         userId: params.userId,
       },
     });
@@ -259,6 +285,7 @@ export class CashService {
       repairOrderId: number;
       userId: number;
       description?: string;
+      paymentMethod?: PaymentMethod | null;
     },
   ) {
     const current = await tx.cashRegister.findFirst({ where: { status: "OPEN" } });
@@ -274,6 +301,7 @@ export class CashService {
         amount: params.amount,
         repairOrderId: params.repairOrderId,
         description: params.description,
+        paymentMethod: params.paymentMethod ?? PaymentMethod.CASH,
         userId: params.userId,
       },
     });
@@ -290,7 +318,7 @@ export class CashService {
    */
   async recordServiceJobIncomeIfRegisterOpen(
     tx: PrismaTxClient,
-    params: { category: string; amount: number; serviceJobId: number; userId: number; description?: string },
+    params: { category: string; amount: number; serviceJobId: number; userId: number; description?: string; paymentMethod?: PaymentMethod | null },
   ) {
     const current = await tx.cashRegister.findFirst({ where: { status: "OPEN" } });
     if (!current) {
@@ -305,6 +333,7 @@ export class CashService {
         amount: params.amount,
         serviceJobId: params.serviceJobId,
         description: params.description,
+        paymentMethod: params.paymentMethod ?? PaymentMethod.CASH,
         userId: params.userId,
       },
     });
@@ -318,7 +347,7 @@ export class CashService {
    */
   async recordTechnicianPaymentExpenseIfRegisterOpen(
     tx: PrismaTxClient,
-    params: { category: string; amount: number; serviceJobId: number; userId: number; description?: string },
+    params: { category: string; amount: number; serviceJobId: number; userId: number; description?: string; paymentMethod?: PaymentMethod | null },
   ) {
     const current = await tx.cashRegister.findFirst({ where: { status: "OPEN" } });
     if (!current) {
@@ -333,6 +362,7 @@ export class CashService {
         amount: params.amount,
         serviceJobId: params.serviceJobId,
         description: params.description,
+        paymentMethod: params.paymentMethod ?? PaymentMethod.CASH,
         userId: params.userId,
       },
     });
@@ -377,6 +407,7 @@ export class CashService {
             type: CashMovementType.EXPENSE,
             category: "Venta cancelada",
             amount: movement.amount,
+            paymentMethod: movement.paymentMethod,
             saleId: params.saleId,
             description: params.description,
             userId: params.userId,
@@ -398,7 +429,7 @@ export class CashService {
    */
   async recordExpenseIfRegisterOpen(
     tx: PrismaTxClient,
-    params: { category: string; amount: number; purchaseId: number; userId: number; description?: string },
+    params: { category: string; amount: number; purchaseId: number; userId: number; description?: string; paymentMethod?: PaymentMethod | null },
   ) {
     const current = await tx.cashRegister.findFirst({ where: { status: "OPEN" } });
     if (!current) {
@@ -413,6 +444,7 @@ export class CashService {
         amount: params.amount,
         purchaseId: params.purchaseId,
         description: params.description,
+        paymentMethod: params.paymentMethod ?? PaymentMethod.CASH,
         userId: params.userId,
       },
     });
@@ -443,10 +475,165 @@ export class CashService {
         type: CashMovementType.INCOME,
         category: "Compra revertida a pendiente",
         amount: params.amount,
+        paymentMethod: originalMovement.paymentMethod,
         purchaseId: params.purchaseId,
         description: params.description,
         userId: params.userId,
       },
     });
+  }
+
+  /**
+   * Cobros que quedaron registrados (en la orden, la venta o la cuenta de
+   * cobro) pero que no entraron a ninguna caja porque no había una
+   * abierta en ese momento. Antes eso pasaba sin aviso; ahora se listan en
+   * la pantalla de Caja para poder pasarlos a la caja abierta.
+   */
+  async findUnrecordedCollections(days = 30) {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    const [payments, sales, serviceJobs] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: { date: { gte: since }, cashMovements: { none: {} } },
+        include: {
+          customer: { select: { id: true, fullName: true } },
+          repairOrder: { select: { id: true, orderCode: true } },
+        },
+        orderBy: { date: "desc" },
+      }),
+      this.prisma.sale.findMany({
+        where: {
+          status: "ACTIVE",
+          date: { gte: since },
+          paidAmount: { gt: 0 },
+          cashMovements: { none: { type: CashMovementType.INCOME } },
+        },
+        include: {
+          customer: { select: { id: true, fullName: true } },
+          payments: { select: { amount: true } },
+        },
+        orderBy: { date: "desc" },
+      }),
+      this.prisma.serviceJob.findMany({
+        where: {
+          status: "ACTIVE",
+          clientPaymentStatus: "PAID",
+          date: { gte: since },
+          cashMovements: { none: { type: CashMovementType.INCOME } },
+        },
+        include: { customer: { select: { id: true, fullName: true } } },
+        orderBy: { date: "desc" },
+      }),
+    ]);
+
+    const items = [
+      ...payments.map((p) => ({
+        kind: "payment" as const,
+        id: p.id,
+        date: p.date,
+        amount: Number(p.amount),
+        paymentMethod: p.method,
+        customerName: p.customer.fullName,
+        category: p.repairOrderId ? "Reparaciones" : p.saleId ? "Ventas" : "Abonos",
+        label: p.repairOrder
+          ? `Abono a orden ${p.repairOrder.orderCode}`
+          : p.saleId
+            ? `Abono a venta #${p.saleId}`
+            : "Abono general",
+        repairOrder: p.repairOrder,
+      })),
+      // Lo que se pagó al crear la venta: paidAmount menos los abonos
+      // posteriores (esos ya salen arriba como pagos).
+      ...sales
+        .map((s) => {
+          const laterPayments = s.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+          return {
+            kind: "sale" as const,
+            id: s.id,
+            date: s.date,
+            amount: Number(s.paidAmount) - laterPayments,
+            paymentMethod: s.paymentMethod,
+            customerName: s.customer?.fullName ?? "Venta de mostrador",
+            category: "Ventas",
+            label: `Venta #${s.id}`,
+            repairOrder: null,
+          };
+        })
+        .filter((s) => s.amount > 0),
+      // Las cuentas de cobro no guardan cuándo se pagaron; se usa su fecha.
+      ...serviceJobs.map((j) => ({
+        kind: "service-job" as const,
+        id: j.id,
+        date: j.date,
+        amount: Number(j.chargedAmount),
+        paymentMethod: null as PaymentMethod | null,
+        customerName: j.customer.fullName,
+        category: "Servicios externos",
+        label: `Cuenta de cobro N° ${j.accountNumber}`,
+        repairOrder: null,
+      })),
+    ];
+
+    items.sort((a, b) => b.date.getTime() - a.date.getTime());
+    return items;
+  }
+
+  /**
+   * Pasa a la caja abierta un cobro que quedó por fuera (ver
+   * findUnrecordedCollections). Crea el mismo movimiento que se habría
+   * creado si la caja hubiera estado abierta, con la fecha de hoy y una
+   * nota con la fecha original.
+   */
+  async recordUnrecordedCollection(
+    kind: "payment" | "sale" | "service-job",
+    id: number,
+    actingUserId: number,
+    paymentMethodOverride?: PaymentMethod,
+  ) {
+    const current = await this.prisma.cashRegister.findFirst({ where: { status: "OPEN" } });
+    if (!current) {
+      throw new BadRequestException("No hay una caja abierta — ábrela antes de pasar cobros a caja");
+    }
+
+    const pending = (await this.findUnrecordedCollections(365)).find(
+      (item) => item.kind === kind && item.id === id,
+    );
+    if (!pending) {
+      throw new BadRequestException("Ese cobro ya está en una caja o no existe");
+    }
+
+    const originalDate = new Intl.DateTimeFormat("es-CO", {
+      timeZone: "America/Bogota",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(pending.date);
+    const description = `${pending.label} — ${pending.customerName} (cobrado el ${originalDate}, sin caja abierta)`;
+    const paymentMethod = paymentMethodOverride ?? pending.paymentMethod ?? PaymentMethod.CASH;
+
+    const movement = await this.prisma.cashMovement.create({
+      data: {
+        cashRegisterId: current.id,
+        type: CashMovementType.INCOME,
+        category: pending.category,
+        amount: pending.amount,
+        paymentMethod,
+        paymentId: kind === "payment" ? id : undefined,
+        saleId: kind === "sale" ? id : undefined,
+        serviceJobId: kind === "service-job" ? id : undefined,
+        description,
+        userId: actingUserId,
+      },
+    });
+
+    await this.audit.log({
+      userId: actingUserId,
+      action: "RECORD_LATE",
+      entityType: "CashMovement",
+      entityId: movement.id,
+      newValue: { kind, id, amount: pending.amount, paymentMethod },
+    });
+
+    return movement;
   }
 }

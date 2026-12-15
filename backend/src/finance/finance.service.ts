@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { bogotaMonthRange } from "../common/utils/bogota-time.util";
 
 type SourceRow = {
   day: Date;
@@ -53,24 +54,25 @@ export class FinanceService {
       throw new BadRequestException("El mes debe estar entre 1 y 12");
     }
 
-    const start = new Date(Date.UTC(year, month - 1, 1));
-    const end = new Date(Date.UTC(year, month, 1));
+    // Mes y días en hora de Colombia (ver bogota-time.util.ts): antes el
+    // corte era a medianoche UTC, o sea a las 7 p. m. de Colombia.
+    const { start, end } = bogotaMonthRange(year, month);
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
     const rows = await this.prisma.$queryRaw<SourceRow[]>`
-      SELECT date_trunc('day', date) AS day, 'payments' AS source, 'income' AS kind, amount::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'payments' AS source, 'income' AS kind, amount::text AS amount
         FROM payments WHERE "saleId" IS NULL AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date) AS day, 'sales' AS source, 'income' AS kind, total::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'sales' AS source, 'income' AS kind, total::text AS amount
         FROM sales WHERE status = 'ACTIVE' AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date) AS day, 'other_income' AS source, 'income' AS kind, amount::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'other_income' AS source, 'income' AS kind, amount::text AS amount
         FROM cash_movements WHERE type = 'INCOME' AND "paymentId" IS NULL AND "saleId" IS NULL AND "purchaseId" IS NULL AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date) AS day, 'cash_expenses' AS source, 'expense' AS kind, amount::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'cash_expenses' AS source, 'expense' AS kind, amount::text AS amount
         FROM cash_movements WHERE type = 'EXPENSE' AND "saleId" IS NULL AND "purchaseId" IS NULL AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date) AS day, 'purchases' AS source, 'expense' AS kind, total::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'purchases' AS source, 'expense' AS kind, total::text AS amount
         FROM purchases WHERE status = 'ACTIVE' AND date >= ${start} AND date < ${end}
     `;
 

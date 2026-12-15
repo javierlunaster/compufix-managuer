@@ -3,7 +3,7 @@ import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Customer, Paginated, ServiceJobDetail } from "@/lib/types";
 import { Button, Card, CardHeader, ErrorBanner, Field, Input, Select } from "@/components/ui";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, toDateInputValue, todayDateInputValue } from "@/lib/format";
 
 type CustomerLite = Pick<Customer, "id" | "fullName" | "phone">;
 
@@ -52,7 +52,7 @@ export function ServiceJobForm({
   );
 
   const [date, setDate] = useState(() =>
-    existing ? existing.date.slice(0, 10) : new Date().toISOString().slice(0, 10),
+    existing ? toDateInputValue(existing.date) : todayDateInputValue(),
   );
   const [customer, setCustomer] = useState<CustomerLite | null>(existing?.customer ?? null);
   const [customerSearch, setCustomerSearch] = useState("");

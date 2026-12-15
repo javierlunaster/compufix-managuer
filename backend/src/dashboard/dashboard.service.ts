@@ -4,25 +4,13 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ProductsService } from "../inventory/products.service";
 import { WarrantiesService } from "../warranties/warranties.service";
 import { REPAIR_STATUS_LABELS } from "../common/utils/repair-status-labels.util";
+import { endOfTodayBogota, startOfMonthBogota, startOfTodayBogota } from "../common/utils/bogota-time.util";
 
-function startOfToday() {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function endOfToday() {
-  const d = new Date();
-  d.setHours(23, 59, 59, 999);
-  return d;
-}
-
-function startOfMonth() {
-  const d = new Date();
-  d.setDate(1);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
+// Cortes de "hoy" y "este mes" en hora de Colombia, no del servidor
+// (ver common/utils/bogota-time.util.ts).
+const startOfToday = () => startOfTodayBogota();
+const endOfToday = () => endOfTodayBogota();
+const startOfMonth = () => startOfMonthBogota();
 
 // Estados que cuentan como "en curso" para el reporte de reparaciones por
 // técnico — no tiene sentido sumarle a un técnico órdenes ya entregadas o
@@ -162,7 +150,7 @@ export class DashboardService {
   /** Reparaciones ingresadas por mes, últimos N meses. */
   async getRepairsByMonth(months: number) {
     return this.prisma.$queryRaw<{ month: Date; count: bigint }[]>`
-      SELECT date_trunc('month', "entryDate") AS month, COUNT(*)::bigint AS count
+      SELECT date_trunc('month', "entryDate" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS month, COUNT(*)::bigint AS count
       FROM repair_orders
       WHERE "entryDate" >= now() - (${months}::int || ' months')::interval
       GROUP BY month
@@ -179,13 +167,13 @@ export class DashboardService {
   async getRevenueByMonth(months: number) {
     const [paymentsByMonth, salesByMonth] = await Promise.all([
       this.prisma.$queryRaw<{ month: Date; total: string }[]>`
-        SELECT date_trunc('month', "date") AS month, COALESCE(SUM(amount), 0)::text AS total
+        SELECT date_trunc('month', "date" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS month, COALESCE(SUM(amount), 0)::text AS total
         FROM payments
         WHERE "date" >= now() - (${months}::int || ' months')::interval
         GROUP BY month
       `,
       this.prisma.$queryRaw<{ month: Date; total: string }[]>`
-        SELECT date_trunc('month', "date") AS month, COALESCE(SUM(total), 0)::text AS total
+        SELECT date_trunc('month', "date" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS month, COALESCE(SUM(total), 0)::text AS total
         FROM sales
         WHERE status = 'ACTIVE' AND "date" >= now() - (${months}::int || ' months')::interval
         GROUP BY month

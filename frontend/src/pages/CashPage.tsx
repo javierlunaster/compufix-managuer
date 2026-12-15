@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
-import type { CashRegister, Paginated, RepairOrderListItem } from "@/lib/types";
+import { PAYMENT_METHOD_LABELS, type CashRegister, type Paginated, type RepairOrderListItem, type UnrecordedCollection } from "@/lib/types";
+import { CashByMethodTable, methodLabel } from "@/components/CashNotices";
 import {
   Button,
   Card,
@@ -14,7 +15,7 @@ import {
   Select,
   Spinner,
 } from "@/components/ui";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 
 export function CashPage() {
   const { data: current, loading, error, reload } = useFetch(
@@ -38,6 +39,8 @@ export function CashPage() {
       ) : (
         <OpenRegisterForm onOpened={reload} />
       ))}
+
+      {!loading && !error && <UnrecordedSection hasOpenRegister={!!current} onRecorded={reload} />}
 
       <CashHistorySection />
     </div>
@@ -152,13 +155,13 @@ function OpenRegisterForm({ onOpened }: { onOpened: () => void }) {
 }
 
 function OpenRegisterView({ register, onChanged }: { register: CashRegister; onChanged: () => void }) {
-  const income = (register.movements ?? [])
-    .filter((m) => m.type === "INCOME")
-    .reduce((sum, m) => sum + Number(m.amount), 0);
-  const expense = (register.movements ?? [])
-    .filter((m) => m.type === "EXPENSE")
-    .reduce((sum, m) => sum + Number(m.amount), 0);
-  const expected = Number(register.openingAmount) + income - expense;
+  // El esperado del cajón cuenta solo el efectivo (lo calcula el backend,
+  // ver CashService.close): Nequi, Bancolombia, transferencias y tarjeta
+  // se muestran aparte por método.
+  const summary = register.summary;
+  const cashIncome = summary?.cashIncome ?? 0;
+  const cashExpense = summary?.cashExpense ?? 0;
+  const expected = summary?.expectedCash ?? Number(register.openingAmount);
 
   return (
     <div className="space-y-4">
@@ -177,11 +180,26 @@ function OpenRegisterView({ register, onChanged }: { register: CashRegister; onC
 
         <div className="mt-4 grid grid-cols-4 gap-4 border-t border-border pt-4 text-sm">
           <Money label="Apertura" value={register.openingAmount} />
-          <Money label="Ingresos" value={income} />
-          <Money label="Egresos" value={expense} />
-          <Money label="Esperado" value={expected} emphasize />
+          <Money label="Efectivo que entró" value={cashIncome} />
+          <Money label="Efectivo que salió" value={cashExpense} />
+          <Money label="Esperado en cajón" value={expected} emphasize />
         </div>
+        {summary && (summary.otherIncome > 0 || summary.otherExpense > 0) && (
+          <p className="mt-3 text-xs text-ink-muted">
+            Además entraron {formatCurrency(summary.otherIncome)} por Nequi, Bancolombia, transferencia u
+            otros medios
+            {summary.otherExpense > 0 && <> y salieron {formatCurrency(summary.otherExpense)}</>}. Ese dinero
+            no pasa por el cajón, así que no cuenta en el esperado.
+          </p>
+        )}
       </Card>
+
+      {summary && summary.byMethod.length > 0 && (
+        <Card>
+          <CardHeader title="Por método de pago" />
+          <CashByMethodTable summary={summary} />
+        </Card>
+      )}
 
       <AddMovementForm onAdded={onChanged} />
 
@@ -195,6 +213,7 @@ function OpenRegisterView({ register, onChanged }: { register: CashRegister; onC
                 <th className="px-4 py-2">Categoría</th>
                 <th className="px-4 py-2">Descripción</th>
                 <th className="px-4 py-2">Monto</th>
+                <th className="px-4 py-2">Método</th>
                 <th className="px-4 py-2">Reparación</th>
                 <th className="px-4 py-2">Usuario</th>
               </tr>
@@ -209,6 +228,7 @@ function OpenRegisterView({ register, onChanged }: { register: CashRegister; onC
                     {m.type === "INCOME" ? "+" : "-"}
                     {formatCurrency(m.amount)}
                   </td>
+                  <td className="px-4 py-2 text-ink-muted">{methodLabel(m.paymentMethod)}</td>
                   <td className="px-4 py-2">
                     {m.repairOrder ? (
                       <Link
@@ -252,6 +272,7 @@ function AddMovementForm({ onAdded }: { onAdded: () => void }) {
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [repairOrder, setRepairOrder] = useState<RepairOrderListItem | null>(null);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderResults, setOrderResults] = useState<RepairOrderListItem[]>([]);
@@ -282,6 +303,7 @@ function AddMovementForm({ onAdded }: { onAdded: () => void }) {
         amount: Number(amount),
         description: description || undefined,
         repairOrderId: repairOrder?.id,
+        paymentMethod,
       });
       setCategory("");
       setAmount("");
@@ -333,6 +355,15 @@ function AddMovementForm({ onAdded }: { onAdded: () => void }) {
             <Input value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
         </div>
+        <Field label="Método">
+          <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
         {type === "EXPENSE" && (
           <Field label="Reparación relacionada (opcional — ej. servicio externo subcontratado)">
@@ -421,10 +452,13 @@ function CloseRegisterForm({
 
   return (
     <Card>
-      <CardHeader title="Cerrar caja" subtitle={`Esperado según el sistema: ${formatCurrency(expected)}`} />
+      <CardHeader
+        title="Cerrar caja"
+        subtitle={`Efectivo esperado en el cajón: ${formatCurrency(expected)}`}
+      />
       <form onSubmit={handleSubmit} className="flex items-end gap-3 p-4">
         {error && <ErrorBanner message={error} />}
-        <Field label="Monto contado físicamente">
+        <Field label="Efectivo contado en el cajón">
           <Input
             type="number"
             min={0}
@@ -447,6 +481,128 @@ function CloseRegisterForm({
               : "(faltó)"}
         </p>
       )}
+    </Card>
+  );
+}
+
+/**
+ * Cobros que se guardaron sin caja abierta (abonos, ventas, cuentas de
+ * cobro de servicios externos de los últimos 30 días). Antes quedaban por
+ * fuera sin que nadie se enterara; aquí se pueden pasar a la caja abierta
+ * con su método de pago original.
+ */
+function UnrecordedSection({
+  hasOpenRegister,
+  onRecorded,
+}: {
+  hasOpenRegister: boolean;
+  onRecorded: () => void;
+}) {
+  const { data: items, loading, error, reload } = useFetch(
+    () => api.get<UnrecordedCollection[]>("/cash-registers/unrecorded", { days: 30 }),
+    [hasOpenRegister],
+  );
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [methods, setMethods] = useState<Record<string, string>>({});
+
+  if (loading || error || !items || items.length === 0) {
+    return error ? <ErrorBanner message={error} /> : null;
+  }
+
+  const total = items.reduce((sum, i) => sum + i.amount, 0);
+
+  async function record(item: UnrecordedCollection) {
+    const key = `${item.kind}-${item.id}`;
+    setActionError(null);
+    setSavingKey(key);
+    try {
+      await api.post(`/cash-registers/unrecorded/${item.kind}/${item.id}`, {
+        paymentMethod: methods[key] ?? item.paymentMethod ?? "CASH",
+      });
+      reload();
+      onRecorded();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "No se pudo pasar el cobro a caja");
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title={`Cobros sin caja (${items.length})`}
+        subtitle={`${formatCurrency(total)} cobrados en los últimos 30 días cuando no había caja abierta`}
+      />
+      {actionError && (
+        <div className="px-4 pt-3">
+          <ErrorBanner message={actionError} />
+        </div>
+      )}
+      {!hasOpenRegister && (
+        <p className="px-4 pt-3 text-sm text-ink-muted">Abre la caja para poder pasar estos cobros.</p>
+      )}
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-ink-muted">
+            <th className="px-4 py-2">Fecha</th>
+            <th className="px-4 py-2">Cobro</th>
+            <th className="px-4 py-2">Monto</th>
+            <th className="px-4 py-2">Método</th>
+            <th className="px-4 py-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => {
+            const key = `${item.kind}-${item.id}`;
+            return (
+              <tr key={key} className="border-b border-border last:border-0">
+                <td className="px-4 py-2 tabular text-ink-muted">
+                  {item.kind === "service-job" ? formatDate(item.date) : formatDateTime(item.date)}
+                </td>
+                <td className="px-4 py-2 text-ink">
+                  {item.repairOrder ? (
+                    <Link to={`/repair-orders/${item.repairOrder.id}`} className="text-accent">
+                      {item.label}
+                    </Link>
+                  ) : (
+                    item.label
+                  )}
+                  <span className="block text-xs text-ink-muted">{item.customerName}</span>
+                </td>
+                <td className="px-4 py-2 tabular text-ink">{formatCurrency(item.amount)}</td>
+                <td className="px-4 py-2">
+                  {item.paymentMethod ? (
+                    <span className="text-ink-muted">{methodLabel(item.paymentMethod)}</span>
+                  ) : (
+                    <Select
+                      value={methods[key] ?? "CASH"}
+                      onChange={(e) => setMethods((prev) => ({ ...prev, [key]: e.target.value }))}
+                    >
+                      {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </td>
+                <td className="px-4 py-2 text-right">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={!hasOpenRegister || savingKey === key}
+                    onClick={() => record(item)}
+                  >
+                    {savingKey === key ? "Pasando…" : "Pasar a caja"}
+                  </Button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </Card>
   );
 }

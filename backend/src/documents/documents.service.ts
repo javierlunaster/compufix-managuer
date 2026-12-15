@@ -5,9 +5,11 @@ import { AuditService } from "../audit/audit.service";
 import { RepairOrdersService } from "../repair-orders/repair-orders.service";
 import { BusinessSettingsService } from "../business-settings/business-settings.service";
 import { PdfBuilder } from "../common/pdf/pdf-builder.util";
-import { formatCurrency, formatDate, formatDateTime } from "../common/utils/format.util";
+import { formatCurrency, formatDate, formatDateTime, isCalendarDate } from "../common/utils/format.util";
+import { bogotaDateParts } from "../common/utils/bogota-time.util";
 import { REPAIR_STATUS_LABELS } from "../common/utils/repair-status-labels.util";
 import { numberToWordsEs } from "../common/utils/number-to-words.util";
+import { effectiveWarrantyStatus } from "../common/utils/warranty-status.util";
 
 const MONTHS_ES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -19,7 +21,12 @@ const MONTHS_ES = [
 // formatDate() en el resto de los documentos.
 function formatDateLongEs(value: string | Date): string {
   const d = new Date(value);
-  return `${MONTHS_ES[d.getMonth()]} ${d.getDate()} del ${d.getFullYear()}`;
+  // Misma regla que formatDate(): fecha de calendario en UTC, momento real
+  // en hora de Colombia (ver format.util.ts).
+  const parts = isCalendarDate(d)
+    ? { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }
+    : bogotaDateParts(d);
+  return `${MONTHS_ES[parts.month - 1]} ${parts.day} del ${parts.year}`;
 }
 
 /**
@@ -503,7 +510,7 @@ export class DocumentsService {
       ["Cobertura", warranty.coverageDescription],
       ["Inicio de garantía", formatDate(warranty.warrantyStartDate)],
       ["Vigente hasta", formatDate(warranty.warrantyEndDate)],
-      ["Estado", { ACTIVE: "Vigente", EXPIRED: "Vencida", CLAIMED: "Reclamada" }[warranty.status]],
+      ["Estado", { ACTIVE: "Vigente", EXPIRED: "Vencida", CLAIMED: "Reclamada" }[effectiveWarrantyStatus(warranty)]],
     ]);
 
     pdf.spacer(20).paragraph(

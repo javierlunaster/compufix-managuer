@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, PaymentStatus } from "@prisma/client";
+import { Prisma, PaymentMethod, PaymentStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { CashService } from "../cash/cash.service";
@@ -265,7 +265,7 @@ export class ServiceJobsService {
    * amountToPayTechnician al pagarle al técnico, el neto en caja termina
    * siendo exactamente retentionAmount — la ganancia real del taller.
    */
-  async markClientPaid(id: number, actingUserId: number) {
+  async markClientPaid(id: number, actingUserId: number, paymentMethod?: PaymentMethod) {
     const serviceJob = await this.findOne(id);
     if (serviceJob.clientPaymentStatus === "PAID") {
       throw new BadRequestException("Ya se registró el pago del cliente para este trabajo");
@@ -278,6 +278,7 @@ export class ServiceJobsService {
         category: "Servicios externos",
         amount: Number(serviceJob.chargedAmount),
         serviceJobId: id,
+        paymentMethod,
         userId: actingUserId,
         description: `Cliente pagó cuenta de cobro N° ${serviceJob.accountNumber} — ${serviceJob.customer.fullName}`,
       });
@@ -302,7 +303,7 @@ export class ServiceJobsService {
    * cliente ya haya pagado (ver markClientPaid): pagarle al técnico antes
    * sacaría de caja un dinero que el taller todavía no ha recibido.
    */
-  async markTechnicianPaid(id: number, actingUserId: number) {
+  async markTechnicianPaid(id: number, actingUserId: number, paymentMethod?: PaymentMethod) {
     const serviceJob = await this.findOne(id);
     if (serviceJob.clientPaymentStatus !== "PAID") {
       throw new BadRequestException(
@@ -320,6 +321,7 @@ export class ServiceJobsService {
         category: "Pago a técnico",
         amount: Number(serviceJob.amountToPayTechnician),
         serviceJobId: id,
+        paymentMethod,
         userId: actingUserId,
         description: `Pago a ${serviceJob.technician.fullName} — cuenta de cobro N° ${serviceJob.accountNumber}`,
       });

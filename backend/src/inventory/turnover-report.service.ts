@@ -222,7 +222,7 @@ export class TurnoverReportService {
    */
   async getProductTrend(productId: number, months: number): Promise<MonthlyUnits[]> {
     const rows = await this.prisma.$queryRaw<{ month: Date; total: bigint }[]>`
-      SELECT date_trunc('month', "createdAt") AS month, COALESCE(SUM(-quantity), 0)::bigint AS total
+      SELECT date_trunc('month', "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS month, COALESCE(SUM(-quantity), 0)::bigint AS total
       FROM inventory_movements
       WHERE "productId" = ${productId}
         AND type IN ('SALE', 'USED_IN_REPAIR', 'USED_IN_SERVICE_JOB')

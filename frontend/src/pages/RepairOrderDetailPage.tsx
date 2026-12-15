@@ -17,6 +17,7 @@ import { PhotoGallery } from "@/components/PhotoGallery";
 import { HardwareTestsTab } from "@/components/HardwareTestsTab";
 import { SignaturePad } from "@/components/SignaturePad";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
+import { CashClosedNotice } from "@/components/CashNotices";
 import { MeasurementPointSelect } from "@/components/MeasurementPointSelect";
 import {
   Button,
@@ -29,7 +30,7 @@ import {
   Select,
   Spinner,
 } from "@/components/ui";
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime, toDateInputValue } from "@/lib/format";
 
 const TABS = [
   "Información",
@@ -391,7 +392,7 @@ function EditOrderInfoForm({
   const [keyboardReceived, setKeyboardReceived] = useState(order.keyboardReceived);
   const [mouseReceived, setMouseReceived] = useState(order.mouseReceived);
   const [deliveryDate, setDeliveryDate] = useState(
-    order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
+    order.deliveryDate ? toDateInputValue(order.deliveryDate) : "",
   );
 
   const [saving, setSaving] = useState(false);
@@ -2267,6 +2268,9 @@ function PaymentsTab({ order, onChanged }: { order: RepairOrderDetail; onChanged
             {saving ? "Registrando…" : "Registrar"}
           </Button>
         </form>
+        <div className="px-4 pb-4">
+          <CashClosedNotice />
+        </div>
       </Card>
 
       {overpaid > 0 && <RefundCard orderId={order.id} overpaid={overpaid} onChanged={onChanged} />}

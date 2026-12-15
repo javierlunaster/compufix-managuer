@@ -4,8 +4,9 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useFetch } from "@/lib/useFetch";
 import type { Product, ServiceJobDetail, ServiceJobPartEntry } from "@/lib/types";
-import { PAYMENT_STATUS_LABELS } from "@/lib/types";
-import { Button, Card, CardHeader, EmptyState, ErrorBanner, Field, Input, Spinner } from "@/components/ui";
+import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/types";
+import { Button, Card, CardHeader, EmptyState, ErrorBanner, Field, Input, Select, Spinner } from "@/components/ui";
+import { CashClosedNotice } from "@/components/CashNotices";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import { ServiceJobForm } from "@/components/ServiceJobForm";
 import { ProductSearch } from "@/components/ProductSearch";
@@ -351,6 +352,7 @@ function ClientPaymentCard({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
 
   async function handleMarkPaid() {
     if (!confirm(`¿Confirmar que ${job.customer.fullName} pagó ${formatCurrency(job.chargedAmount)}?`)) {
@@ -359,7 +361,7 @@ function ClientPaymentCard({
     setError(null);
     setSaving(true);
     try {
-      await api.post(`/service-jobs/${job.id}/mark-client-paid`);
+      await api.post(`/service-jobs/${job.id}/mark-client-paid`, { paymentMethod });
       onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo registrar el pago");
@@ -383,9 +385,17 @@ function ClientPaymentCard({
         {job.clientPaymentStatus === "PAID" ? (
           <p className="text-sm text-success">El cliente ya pagó esta cuenta de cobro.</p>
         ) : (
-          <Button variant="primary" onClick={handleMarkPaid} disabled={saving}>
-            {saving ? "Registrando…" : "Marcar como pagado por el cliente"}
-          </Button>
+          <div className="space-y-3">
+            <CashClosedNotice />
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="¿Cómo pagó?">
+                <MethodSelect value={paymentMethod} onChange={setPaymentMethod} />
+              </Field>
+              <Button variant="primary" onClick={handleMarkPaid} disabled={saving}>
+                {saving ? "Registrando…" : "Marcar como pagado por el cliente"}
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </Card>
@@ -409,6 +419,7 @@ function TechnicianPaymentCard({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
 
   async function handleMarkPaid() {
     if (
@@ -421,7 +432,7 @@ function TechnicianPaymentCard({
     setError(null);
     setSaving(true);
     try {
-      await api.post(`/service-jobs/${job.id}/mark-technician-paid`);
+      await api.post(`/service-jobs/${job.id}/mark-technician-paid`, { paymentMethod });
       onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo registrar el pago");
@@ -460,9 +471,14 @@ function TechnicianPaymentCard({
             pagarle al técnico.
           </p>
         ) : canManage ? (
-          <Button variant="primary" onClick={handleMarkPaid} disabled={saving}>
-            {saving ? "Registrando…" : "Marcar como pagado al técnico"}
-          </Button>
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="¿Cómo se le pagó?">
+              <MethodSelect value={paymentMethod} onChange={setPaymentMethod} />
+            </Field>
+            <Button variant="primary" onClick={handleMarkPaid} disabled={saving}>
+              {saving ? "Registrando…" : "Marcar como pagado al técnico"}
+            </Button>
+          </div>
         ) : (
           <p className="text-sm text-ink-muted">
             Falta pagarle al técnico su parte — solo un Administrador o Gerente puede
@@ -471,5 +487,18 @@ function TechnicianPaymentCard({
         )}
       </div>
     </Card>
+  );
+}
+
+/** Método de pago: solo el efectivo cuenta en el arqueo del cajón. */
+function MethodSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      {Object.entries(PAYMENT_METHOD_LABELS).map(([method, label]) => (
+        <option key={method} value={method}>
+          {label}
+        </option>
+      ))}
+    </Select>
   );
 }

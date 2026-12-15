@@ -24,7 +24,7 @@ import {
   Select,
   Spinner,
 } from "@/components/ui";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, toDateInputValue } from "@/lib/format";
 
 export function QuotationDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -440,7 +440,7 @@ function EditQuotationTotalsForm({
   const [discount, setDiscount] = useState(quotation.discount);
   const [tax, setTax] = useState(quotation.tax);
   const [shipping, setShipping] = useState(quotation.shipping);
-  const [validUntil, setValidUntil] = useState(quotation.validUntil?.slice(0, 10) ?? "");
+  const [validUntil, setValidUntil] = useState(quotation.validUntil ? toDateInputValue(quotation.validUntil) : "");
   const [notes, setNotes] = useState(quotation.notes ?? "");
 
   const [saving, setSaving] = useState(false);

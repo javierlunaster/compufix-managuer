@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
+import { Cron } from "@nestjs/schedule";
 import { Prisma, RepairStatus, WarrantyStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -7,14 +8,47 @@ import type { AuthenticatedUser } from "../auth/decorators/current-user.decorato
 import { CreateWarrantyDto } from "./dto/create-warranty.dto";
 import { UpdateWarrantyDto } from "./dto/update-warranty.dto";
 import { ClaimWarrantyDto } from "./dto/claim-warranty.dto";
+import { effectiveWarrantyStatus } from "../common/utils/warranty-status.util";
 
 @Injectable()
-export class WarrantiesService {
+export class WarrantiesService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(WarrantiesService.name);
+
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
     private repairOrders: RepairOrdersService,
   ) {}
+
+  /**
+   * Una garantía nace ACTIVE y antes nada la pasaba a EXPIRED: solo
+   * claim() revisaba la fecha. Por eso las vencidas seguían saliendo como
+   * "Vigente" en la lista, en el filtro y en el PDF. Este proceso corre
+   * cada día a las 00:05 hora de Colombia y también al arrancar el
+   * servidor (cubre los días en que el servidor estuvo apagado a esa
+   * hora). Solo toca ACTIVE: una garantía CLAIMED se queda como está.
+   */
+  @Cron("5 0 * * *", { timeZone: "America/Bogota" })
+  async expireOverdueWarranties() {
+    const result = await this.prisma.warranty.updateMany({
+      where: { status: WarrantyStatus.ACTIVE, warrantyEndDate: { lt: new Date() } },
+      data: { status: WarrantyStatus.EXPIRED },
+    });
+    if (result.count > 0) {
+      this.logger.log(`Garantías marcadas como vencidas: ${result.count}`);
+    }
+    return result.count;
+  }
+
+  async onApplicationBootstrap() {
+    try {
+      await this.expireOverdueWarranties();
+    } catch (err) {
+      // No debe impedir que el servidor arranque: el cron diario lo
+      // vuelve a intentar.
+      this.logger.error("No se pudieron marcar las garantías vencidas al arrancar", err as Error);
+    }
+  }
 
   private async ensureOrderExists(orderId: number) {
     const order = await this.prisma.repairOrder.findUnique({ where: { id: orderId } });
@@ -78,14 +112,26 @@ export class WarrantiesService {
     actingUser?: AuthenticatedUser,
   ) {
     const where: Prisma.WarrantyWhereInput = {};
-    if (params.status) {
+    const now = new Date();
+    // Se filtra también por fecha, no solo por el estado guardado: así la
+    // lista queda bien aunque el proceso diario todavía no haya corrido
+    // (por ejemplo, una garantía que vence hoy a media mañana).
+    if (params.status === WarrantyStatus.ACTIVE) {
+      where.status = WarrantyStatus.ACTIVE;
+      where.warrantyEndDate = { gte: now };
+    } else if (params.status === WarrantyStatus.EXPIRED) {
+      where.OR = [
+        { status: WarrantyStatus.EXPIRED },
+        { status: WarrantyStatus.ACTIVE, warrantyEndDate: { lt: now } },
+      ];
+    } else if (params.status) {
       where.status = params.status;
     }
     if (params.expiringWithinDays !== undefined) {
       const limit = new Date();
       limit.setDate(limit.getDate() + params.expiringWithinDays);
       where.status = WarrantyStatus.ACTIVE;
-      where.warrantyEndDate = { lte: limit, gte: new Date() };
+      where.warrantyEndDate = { lte: limit, gte: now };
     }
     // Sin actingUser (ej. la llamada interna del Dashboard) no se filtra —
     // solo se restringe cuando el propio endpoint de Garantías identifica
@@ -94,7 +140,7 @@ export class WarrantiesService {
       where.repairOrder = { technicianId: actingUser.id };
     }
 
-    return this.prisma.warranty.findMany({
+    const warranties = await this.prisma.warranty.findMany({
       where,
       include: {
         repairOrder: {
@@ -108,6 +154,7 @@ export class WarrantiesService {
       orderBy: { warrantyEndDate: "asc" },
       take: 100,
     });
+    return warranties.map((w) => ({ ...w, status: effectiveWarrantyStatus(w, now) }));
   }
 
   async findOne(id: number) {
@@ -129,17 +176,28 @@ export class WarrantiesService {
     if (!warranty) {
       throw new NotFoundException("Garantía no encontrada");
     }
-    return warranty;
+    return { ...warranty, status: effectiveWarrantyStatus(warranty) };
   }
 
   async update(id: number, dto: UpdateWarrantyDto, actingUserId: number) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+
+    // Si se corrige la fecha de fin, el estado se recalcula con ella: una
+    // garantía vencida a la que se le amplía la fecha vuelve a estar
+    // vigente, y una vigente a la que se le pone una fecha ya pasada queda
+    // vencida. Una garantía reclamada no cambia de estado.
+    const newEndDate = dto.warrantyEndDate ? new Date(dto.warrantyEndDate) : undefined;
+    let newStatus: WarrantyStatus | undefined;
+    if (newEndDate && current.status !== WarrantyStatus.CLAIMED) {
+      newStatus = newEndDate < new Date() ? WarrantyStatus.EXPIRED : WarrantyStatus.ACTIVE;
+    }
 
     const warranty = await this.prisma.warranty.update({
       where: { id },
       data: {
         coverageDescription: dto.coverageDescription,
-        warrantyEndDate: dto.warrantyEndDate ? new Date(dto.warrantyEndDate) : undefined,
+        warrantyEndDate: newEndDate,
+        status: newStatus,
       },
     });
 

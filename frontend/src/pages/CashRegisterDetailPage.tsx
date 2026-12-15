@@ -4,6 +4,7 @@ import { useFetch } from "@/lib/useFetch";
 import type { CashRegister } from "@/lib/types";
 import { Card, CardHeader, EmptyState, ErrorBanner, Spinner } from "@/components/ui";
 import { formatCurrency, formatDateTime } from "@/lib/format";
+import { CashByMethodTable, methodLabel } from "@/components/CashNotices";
 
 export function CashRegisterDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -58,6 +59,16 @@ export function CashRegisterDetailPage() {
         )}
       </Card>
 
+      {register.summary && register.summary.byMethod.length > 0 && (
+        <Card>
+          <CardHeader
+            title="Por método de pago"
+            subtitle="Las cajas cerradas antes de este cambio guardaron un esperado que sumaba todos los métodos"
+          />
+          <CashByMethodTable summary={register.summary} />
+        </Card>
+      )}
+
       <Card>
         <CardHeader title="Movimientos de este turno" />
         {register.movements && register.movements.length > 0 ? (
@@ -68,6 +79,7 @@ export function CashRegisterDetailPage() {
                 <th className="px-4 py-2">Categoría</th>
                 <th className="px-4 py-2">Descripción</th>
                 <th className="px-4 py-2">Monto</th>
+                <th className="px-4 py-2">Método</th>
                 <th className="px-4 py-2">Reparación</th>
                 <th className="px-4 py-2">Usuario</th>
               </tr>
@@ -82,6 +94,7 @@ export function CashRegisterDetailPage() {
                     {m.type === "INCOME" ? "+" : "-"}
                     {formatCurrency(m.amount)}
                   </td>
+                  <td className="px-4 py-2 text-ink-muted">{methodLabel(m.paymentMethod)}</td>
                   <td className="px-4 py-2">
                     {m.repairOrder ? (
                       <Link

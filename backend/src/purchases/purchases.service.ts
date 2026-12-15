@@ -69,6 +69,7 @@ export class PurchasesService {
           category: "Compras",
           amount: total,
           purchaseId: created.id,
+          paymentMethod: created.paymentMethod,
           userId: actingUserId,
           description: `Compra a ${supplier.name} #${created.id}`,
         });
@@ -175,6 +176,7 @@ export class PurchasesService {
           category: "Compras",
           amount: Number(updated.total),
           purchaseId: id,
+          paymentMethod: updated.paymentMethod,
           userId: actingUserId,
           description: `Compra #${id} marcada como pagada`,
         });

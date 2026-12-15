@@ -5,6 +5,7 @@ import type { Customer, Paginated, PaymentMethod, PendingSale, Product, Sale } f
 import { PAYMENT_METHOD_LABELS } from "@/lib/types";
 import { ProductSearch } from "@/components/ProductSearch";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
+import { CashClosedNotice } from "@/components/CashNotices";
 import {
   Button,
   Card,
@@ -254,6 +255,8 @@ export function SalesPage() {
             </p>
           )}
 
+          <CashClosedNotice />
+
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Registrando…" : "Registrar venta"}
           </Button>
@@ -453,6 +456,9 @@ function AbonoForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
       {error && <ErrorBanner message={error} />}
+      <div className="w-full">
+        <CashClosedNotice />
+      </div>
       <p className="text-sm text-ink">
         {sale.customer.fullName} debe {formatCurrency(sale.balance)}
       </p>
