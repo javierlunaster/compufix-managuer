@@ -10,7 +10,7 @@ describe("normalizeName", () => {
   });
 
   it("recorta espacios al inicio y al final", () => {
-    expect(normalizeName("  Hans Patiño  ")).toBe("hans patiño");
+    expect(normalizeName("  Hans Patiño  ")).toBe("hans patino");
   });
 
   it("colapsa espacios múltiples en uno solo", () => {
