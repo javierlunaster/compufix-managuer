@@ -1,10 +1,12 @@
 import {
   IsBoolean,
   IsDateString,
+  IsEnum,
   IsNumber,
   IsOptional,
   IsString,
 } from "class-validator";
+import { FaultCategory } from "@prisma/client";
 
 /**
  * Campos editables de una orden ya creada. Deliberadamente NO incluye
@@ -46,6 +48,10 @@ export class UpdateRepairOrderDto {
   reportedIssue?: string;
 
   @IsOptional()
+  @IsEnum(FaultCategory, { message: "Categoría de falla inválida" })
+  faultCategory?: FaultCategory;
+
+  @IsOptional()
   @IsString()
   notes?: string;
 
@@ -60,4 +66,8 @@ export class UpdateRepairOrderDto {
   @IsOptional()
   @IsDateString()
   deliveryDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  estimatedDeliveryDate?: string;
 }

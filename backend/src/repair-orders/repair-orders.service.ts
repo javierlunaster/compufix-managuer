@@ -197,6 +197,7 @@ export class RepairOrdersService {
             : undefined,
           entryReason: dto.entryReason,
           reportedIssue: dto.reportedIssue,
+          faultCategory: dto.faultCategory,
           notes: dto.notes,
           status: RepairStatus.RECEIVED,
         },
@@ -387,6 +388,7 @@ export class RepairOrdersService {
       data: {
         ...dto,
         deliveryDate: dto.deliveryDate ? new Date(dto.deliveryDate) : undefined,
+        estimatedDeliveryDate: dto.estimatedDeliveryDate ? new Date(dto.estimatedDeliveryDate) : undefined,
       },
     });
 

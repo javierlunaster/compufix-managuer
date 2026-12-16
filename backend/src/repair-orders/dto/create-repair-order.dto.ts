@@ -1,12 +1,14 @@
 import { Type } from "class-transformer";
 import {
   IsBoolean,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   ValidateNested,
 } from "class-validator";
+import { FaultCategory } from "@prisma/client";
 import { NewDeviceDto } from "./new-device.dto";
 
 export class CreateRepairOrderDto {
@@ -67,6 +69,10 @@ export class CreateRepairOrderDto {
   @IsString()
   @IsNotEmpty({ message: "La falla reportada por el cliente es obligatoria" })
   reportedIssue: string;
+
+  @IsOptional()
+  @IsEnum(FaultCategory, { message: "Categoría de falla inválida" })
+  faultCategory?: FaultCategory;
 
   @IsOptional()
   @IsString()

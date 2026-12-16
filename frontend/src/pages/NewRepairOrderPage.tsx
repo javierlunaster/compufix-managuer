@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Brand, Customer, Device, DeviceTypeCatalog, Paginated, RepairOrderDetail } from "@/lib/types";
+import { FAULT_CATEGORIES, FAULT_CATEGORY_LABELS } from "@/lib/types";
 import {
   Button,
   Card,
@@ -41,8 +42,10 @@ export function NewRepairOrderPage() {
   const [ram, setRam] = useState("");
   const [disk, setDisk] = useState("");
   const [operatingSystem, setOperatingSystem] = useState("");
+  const [contactName, setContactName] = useState("");
 
   const [reportedIssue, setReportedIssue] = useState("");
+  const [faultCategory, setFaultCategory] = useState("");
   const [entryReason, setEntryReason] = useState("");
   const [physicalCondition, setPhysicalCondition] = useState("");
   const [devicePassword, setDevicePassword] = useState("");
@@ -119,9 +122,11 @@ export function NewRepairOrderPage() {
                 ram: ram || undefined,
                 disk: disk || undefined,
                 operatingSystem: operatingSystem || undefined,
+                contactName: contactName || undefined,
               }
             : undefined,
         reportedIssue,
+        faultCategory: faultCategory || undefined,
         entryReason: entryReason || undefined,
         physicalCondition: physicalCondition || undefined,
         devicePassword: devicePassword || undefined,
@@ -323,6 +328,13 @@ export function NewRepairOrderPage() {
                     <Input value={disk} onChange={(e) => setDisk(e.target.value)} />
                   </Field>
                 </div>
+                <Field label="Contacto/usuario del equipo (opcional, clientes empresa)">
+                  <Input
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    placeholder="ej. Recepción — María Gómez"
+                  />
+                </Field>
               </>
             )}
           </div>
@@ -337,6 +349,16 @@ export function NewRepairOrderPage() {
                 onChange={(e) => setReportedIssue(e.target.value)}
                 required
               />
+            </Field>
+            <Field label="Categoría de la falla (opcional)">
+              <Select value={faultCategory} onChange={(e) => setFaultCategory(e.target.value)}>
+                <option value="">Sin categoría</option>
+                {FAULT_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {FAULT_CATEGORY_LABELS[c]}
+                  </option>
+                ))}
+              </Select>
             </Field>
             <Field label="Motivo de ingreso (opcional)">
               <Input value={entryReason} onChange={(e) => setEntryReason(e.target.value)} />

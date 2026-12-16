@@ -210,26 +210,25 @@ export class DashboardService {
   }
 
   /**
-   * Fallas más frecuentes. IMPORTANTE — limitación heredada directamente
-   * del Excel original (ver documento de arquitectura, Fase 1): `reportedIssue`
-   * sigue siendo texto libre, nunca se convirtió en catálogo. Esta consulta
-   * agrupa por texto normalizado (minúsculas, recortado), así que "No
-   * enciende" y "no enciende " cuentan juntos, pero "No prende" y "No
-   * enciende" —la misma falla en la práctica— cuentan como cosas distintas,
-   * exactamente el mismo problema que tenían "Tipo de equipo" y "Marca" en
-   * el Excel antes de normalizarlos en la Fase 1. Si este reporte necesita
-   * ser confiable de verdad, `reportedIssue` tendría que convertirse en un
-   * catálogo de fallas comunes + un campo de texto libre aparte para el
-   * detalle — un cambio de modelo de datos que no se hizo en esta fase.
+   * Fallas más frecuentes, agrupadas por FaultCategory (categoría fija que
+   * se elige al ingresar el equipo), no por el texto libre de
+   * `reportedIssue` — antes "No enciende" y "No prende" contaban como
+   * fallas distintas porque se agrupaba por el texto tal cual se escribió.
+   * `faultCategory` es nullable y no se puede asignar retroactivamente a
+   * órdenes ya existentes, así que las que no tienen categoría (todo lo
+   * ingresado antes de este cambio, y cualquier ingreso donde no se
+   * seleccionó una) simplemente no entran en este conteo — mismo criterio
+   * que el resto del sistema cuando un dato no se puede inferir con
+   * certeza: mejor no contarlo que contarlo mal.
    */
   async getCommonIssues(limit: number) {
-    return this.prisma.$queryRaw<{ issue: string; count: bigint }[]>`
-      SELECT lower(trim("reportedIssue")) AS issue, COUNT(*)::bigint AS count
-      FROM repair_orders
-      WHERE "recordStatus" = 'ACTIVE'
-      GROUP BY issue
-      ORDER BY count DESC
-      LIMIT ${limit}
-    `.then((rows) => rows.map((r) => ({ issue: r.issue, count: Number(r.count) })));
+    const rows = await this.prisma.repairOrder.groupBy({
+      by: ["faultCategory"],
+      where: { recordStatus: "ACTIVE", faultCategory: { not: null } },
+      _count: { _all: true },
+      orderBy: { _count: { faultCategory: "desc" } },
+      take: limit,
+    });
+    return rows.map((r) => ({ issue: r.faultCategory as string, count: r._count._all }));
   }
 }

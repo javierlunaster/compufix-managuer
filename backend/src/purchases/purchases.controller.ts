@@ -40,4 +40,9 @@ export class PurchasesController {
   ) {
     return this.purchasesService.updatePaymentStatus(id, dto, actingUser.id);
   }
+
+  @Post(":id/cancel")
+  cancel(@Param("id", ParseIntPipe) id: number, @CurrentUser() actingUser: AuthenticatedUser) {
+    return this.purchasesService.cancel(id, actingUser.id);
+  }
 }

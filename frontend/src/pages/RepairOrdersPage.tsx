@@ -126,7 +126,9 @@ export function RepairOrdersPage() {
                 <th className="px-4 py-2">Código</th>
                 <th className="px-4 py-2">Cliente</th>
                 <th className="px-4 py-2">Equipo</th>
+                <th className="px-4 py-2">Técnico</th>
                 <th className="px-4 py-2">Ingreso</th>
+                <th className="px-4 py-2">Entrega estimada</th>
                 <th className="px-4 py-2">Días en taller</th>
                 <th className="px-4 py-2">Estado</th>
               </tr>
@@ -150,7 +152,11 @@ export function RepairOrdersPage() {
                     <td className="px-4 py-3 text-ink-muted">
                       {o.device.model ?? "—"}
                     </td>
+                    <td className="px-4 py-3 text-ink-muted">{o.technician?.fullName ?? "—"}</td>
                     <td className="px-4 py-3 tabular text-ink-muted">{formatDate(o.entryDate)}</td>
+                    <td className="px-4 py-3 tabular text-ink-muted">
+                      {o.estimatedDeliveryDate ? formatDate(o.estimatedDeliveryDate) : "—"}
+                    </td>
                     <td className="px-4 py-3 tabular text-ink-muted">{daysInShop(o)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">

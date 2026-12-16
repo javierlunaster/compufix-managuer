@@ -1,17 +1,33 @@
 import { Link, useParams } from "react-router-dom";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Purchase } from "@/lib/types";
 import { PAYMENT_STATUS_LABELS } from "@/lib/types";
-import { Card, CardHeader, ErrorBanner, Spinner } from "@/components/ui";
+import { Button, Card, CardHeader, ErrorBanner, Spinner } from "@/components/ui";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export function PurchaseDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { data: purchase, loading, error } = useFetch(
+  const { data: purchase, loading, error, reload } = useFetch(
     () => api.get<Purchase>(`/purchases/${id}`),
     [id],
   );
+
+  async function handleCancel() {
+    if (
+      !confirm(
+        "¿Anular esta compra? Se revierte el stock que había entrado y, si ya estaba pagada, el egreso de caja correspondiente. No se puede deshacer.",
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.post(`/purchases/${id}/cancel`);
+      reload();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "No se pudo anular la compra");
+    }
+  }
 
   if (loading) {
     return (
@@ -43,9 +59,22 @@ export function PurchaseDetailPage() {
             </h1>
             <p className="text-sm text-ink-muted">{formatDate(purchase.date)}</p>
           </div>
-          <span className="font-mono text-xs uppercase text-ink-muted">
-            {PAYMENT_STATUS_LABELS[purchase.paymentStatus] ?? purchase.paymentStatus}
-          </span>
+          <div className="flex flex-col items-end gap-2">
+            <span
+              className={`font-mono text-xs uppercase ${
+                purchase.status === "INACTIVE" ? "text-danger" : "text-ink-muted"
+              }`}
+            >
+              {purchase.status === "INACTIVE"
+                ? "Anulada"
+                : PAYMENT_STATUS_LABELS[purchase.paymentStatus] ?? purchase.paymentStatus}
+            </span>
+            {purchase.status !== "INACTIVE" && (
+              <Button variant="danger" onClick={handleCancel}>
+                Anular compra
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-4 gap-4 border-t border-border pt-4 text-sm">

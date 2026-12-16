@@ -55,6 +55,7 @@ export function DeviceSpecsCard({
           <Detail label="RAM" value={device.ram} />
           <Detail label="Disco" value={device.disk} />
           <Detail label="Sistema operativo" value={device.operatingSystem} />
+          <Detail label="Contacto/usuario del equipo (clientes empresa)" value={device.contactName} optional />
           <Detail label="Notas del equipo" value={device.notes} />
         </dl>
       )}
@@ -62,11 +63,24 @@ export function DeviceSpecsCard({
   );
 }
 
-function Detail({ label, value }: { label: string; value?: string | null }) {
+function Detail({
+  label,
+  value,
+  optional,
+}: {
+  label: string;
+  value?: string | null;
+  // true para un campo que de verdad puede quedar vacío sin ser un
+  // problema (ej. no aplica para un cliente persona) — a diferencia del
+  // resto de la ficha técnica, no se marca en rojo como "Sin diligenciar".
+  optional?: boolean;
+}) {
   return (
     <div>
       <dt className="text-xs uppercase tracking-wide text-ink-muted">{label}</dt>
-      <dd className={value ? "text-ink" : "text-danger"}>{value || "Sin diligenciar"}</dd>
+      <dd className={value ? "text-ink" : optional ? "text-ink-muted" : "text-danger"}>
+        {value || (optional ? "—" : "Sin diligenciar")}
+      </dd>
     </div>
   );
 }
@@ -95,6 +109,7 @@ function DeviceSpecsForm({
   const [ram, setRam] = useState(device.ram ?? "");
   const [disk, setDisk] = useState(device.disk ?? "");
   const [operatingSystem, setOperatingSystem] = useState(device.operatingSystem ?? "");
+  const [contactName, setContactName] = useState(device.contactName ?? "");
   const [notes, setNotes] = useState(device.notes ?? "");
 
   const [saving, setSaving] = useState(false);
@@ -115,6 +130,7 @@ function DeviceSpecsForm({
         ram: ram || undefined,
         disk: disk || undefined,
         operatingSystem: operatingSystem || undefined,
+        contactName: contactName || undefined,
         notes: notes || undefined,
       });
       onSaved(updated);
@@ -177,6 +193,13 @@ function DeviceSpecsForm({
           <Input value={disk} onChange={(e) => setDisk(e.target.value)} />
         </Field>
       </div>
+      <Field label="Contacto/usuario del equipo (opcional, clientes empresa)">
+        <Input
+          value={contactName}
+          onChange={(e) => setContactName(e.target.value)}
+          placeholder="ej. Recepción — María Gómez"
+        />
+      </Field>
       <Field label="Notas del equipo (opcional)">
         <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>

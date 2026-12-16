@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { api } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
+import { PAYMENT_METHOD_LABELS } from "@/lib/types";
 import { Card, CardHeader, ErrorBanner, Select, Spinner } from "@/components/ui";
 import { formatCurrency } from "@/lib/format";
 
@@ -21,6 +22,7 @@ type FinanceSummary = {
   netProfit: number;
   incomeBreakdown: { payments: number; sales: number; otherIncome: number };
   expenseBreakdown: { cashExpenses: number; purchases: number };
+  incomeByMethod: { method: string; amount: number }[];
 };
 type FinanceDaily = { daily: DailyEntry[]; summary: FinanceSummary };
 
@@ -48,7 +50,20 @@ export function FinancePage() {
     [year, month],
   );
 
-  const years = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
+  // Solo los años que de verdad tienen algún movimiento — antes mostraba
+  // siempre los últimos 5 a partir de hoy, la mayoría sin ningún dato.
+  const { data: availableYears } = useFetch(() => api.get<number[]>("/finance/years"), []);
+  const years = availableYears ?? [now.getFullYear()];
+
+  // Si el año actual seleccionado no tiene ningún movimiento (ej. el
+  // negocio empezó en 2025 y hoy es 2026 sin datos todavía este año), se
+  // salta al más reciente que sí tiene — nunca se deja seleccionado un año
+  // que ni siquiera aparece en el desplegable.
+  useEffect(() => {
+    if (availableYears && availableYears.length > 0 && !availableYears.includes(year)) {
+      setYear(availableYears[0]);
+    }
+  }, [availableYears]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -137,6 +152,19 @@ export function FinancePage() {
               </dl>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader title="Ingresos por método de pago" />
+            <dl className="grid grid-cols-2 gap-3 p-4 text-sm sm:grid-cols-3">
+              {data.summary.incomeByMethod.map((m) => (
+                <BreakdownRow
+                  key={m.method}
+                  label={PAYMENT_METHOD_LABELS[m.method] ?? m.method}
+                  value={m.amount}
+                />
+              ))}
+            </dl>
+          </Card>
 
           <p className="text-xs text-ink-muted">
             Las compras a proveedores se cuentan como egreso en la fecha de la compra, sin importar si

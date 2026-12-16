@@ -16,4 +16,9 @@ export class FinanceController {
     }
     return this.financeService.getDailyBreakdown(yearNum, monthNum);
   }
+
+  @Get("years")
+  getAvailableYears() {
+    return this.financeService.getAvailableYears();
+  }
 }

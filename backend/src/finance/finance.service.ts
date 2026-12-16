@@ -7,7 +7,10 @@ type SourceRow = {
   source: "payments" | "sales" | "other_income" | "cash_expenses" | "purchases";
   kind: "income" | "expense";
   amount: string;
+  method: string | null;
 };
+
+const PAYMENT_METHODS = ["CASH", "NEQUI", "BANCOLOMBIA", "TRANSFER", "CARD", "OTHER"] as const;
 
 @Injectable()
 export class FinanceService {
@@ -60,19 +63,19 @@ export class FinanceService {
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
     const rows = await this.prisma.$queryRaw<SourceRow[]>`
-      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'payments' AS source, 'income' AS kind, amount::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'payments' AS source, 'income' AS kind, amount::text AS amount, method::text AS method
         FROM payments WHERE "saleId" IS NULL AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'sales' AS source, 'income' AS kind, total::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'sales' AS source, 'income' AS kind, total::text AS amount, "paymentMethod"::text AS method
         FROM sales WHERE status = 'ACTIVE' AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'other_income' AS source, 'income' AS kind, amount::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'other_income' AS source, 'income' AS kind, amount::text AS amount, "paymentMethod"::text AS method
         FROM cash_movements WHERE type = 'INCOME' AND "paymentId" IS NULL AND "saleId" IS NULL AND "purchaseId" IS NULL AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'cash_expenses' AS source, 'expense' AS kind, amount::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'cash_expenses' AS source, 'expense' AS kind, amount::text AS amount, "paymentMethod"::text AS method
         FROM cash_movements WHERE type = 'EXPENSE' AND "saleId" IS NULL AND "purchaseId" IS NULL AND date >= ${start} AND date < ${end}
       UNION ALL
-      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'purchases' AS source, 'expense' AS kind, total::text AS amount
+      SELECT date_trunc('day', date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS day, 'purchases' AS source, 'expense' AS kind, total::text AS amount, NULL AS method
         FROM purchases WHERE status = 'ACTIVE' AND date >= ${start} AND date < ${end}
     `;
 
@@ -85,6 +88,10 @@ export class FinanceService {
     }
 
     const breakdown = { payments: 0, sales: 0, otherIncome: 0, cashExpenses: 0, purchases: 0 };
+    // Todos arrancan en 0, no solo los métodos que tuvieron movimiento este
+    // mes — así el desglose siempre muestra las mismas filas (Efectivo,
+    // Nequi, etc.), aunque alguna quede en cero.
+    const incomeByMethod = new Map<string, number>(PAYMENT_METHODS.map((m) => [m, 0]));
 
     for (const row of rows) {
       const key = row.day.toISOString().slice(0, 10);
@@ -100,6 +107,14 @@ export class FinanceService {
       else if (row.source === "other_income") breakdown.otherIncome += amount;
       else if (row.source === "cash_expenses") breakdown.cashExpenses += amount;
       else if (row.source === "purchases") breakdown.purchases += amount;
+
+      // Un pago/venta sin método registrado (anterior a que paymentMethod
+      // existiera, o nunca se guardó) se cuenta como efectivo — mismo
+      // criterio que summarizeMovements en Caja.
+      if (row.kind === "income") {
+        const method = row.method ?? "CASH";
+        incomeByMethod.set(method, (incomeByMethod.get(method) ?? 0) + amount);
+      }
     }
 
     const daily = Array.from(dailyMap.entries()).map(([date, v]) => ({
@@ -127,7 +142,37 @@ export class FinanceService {
           cashExpenses: breakdown.cashExpenses,
           purchases: breakdown.purchases,
         },
+        incomeByMethod: PAYMENT_METHODS.map((method) => ({
+          method,
+          amount: incomeByMethod.get(method) ?? 0,
+        })),
       },
     };
+  }
+
+  /**
+   * Años con al menos un movimiento real (en cualquiera de las 4 fuentes
+   * que alimentan el desglose diario) — antes el selector de año mostraba
+   * siempre los últimos 5 a partir de hoy, aunque el negocio llevara menos
+   * tiempo operando y la mayoría no tuviera ningún dato. Si no hay NADA
+   * todavía, se devuelve al menos el año actual para que el selector nunca
+   * quede vacío.
+   */
+  async getAvailableYears(): Promise<number[]> {
+    const rows = await this.prisma.$queryRaw<{ year: number }[]>`
+      SELECT DISTINCT EXTRACT(YEAR FROM date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota')::int AS year
+      FROM (
+        SELECT date FROM payments
+        UNION ALL
+        SELECT date FROM sales WHERE status = 'ACTIVE'
+        UNION ALL
+        SELECT date FROM cash_movements
+        UNION ALL
+        SELECT date FROM purchases WHERE status = 'ACTIVE'
+      ) all_dates
+      ORDER BY year DESC
+    `;
+    const years = rows.map((r) => r.year);
+    return years.length > 0 ? years : [new Date().getFullYear()];
   }
 }

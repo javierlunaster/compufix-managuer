@@ -9,6 +9,8 @@ import {
   REPAIR_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
   EMAIL_NOTIFICATION_EVENT_LABELS,
+  FAULT_CATEGORIES,
+  FAULT_CATEGORY_LABELS,
 } from "@/lib/types";
 import { StatusPill } from "@/components/StatusPill";
 import { DeviceSpecsCard } from "@/components/DeviceSpecsCard";
@@ -115,6 +117,18 @@ function OrderHeader({ order, onChanged }: { order: RepairOrderDetail; onChanged
   );
 
   async function handleStatusChange(newStatus: RepairStatus) {
+    // Confirmación extra solo para Entregado con saldo pendiente — marcarlo
+    // por error (o a propósito sin cobrar) deja un cobro pendiente que ya
+    // nadie vuelve a ver en ningún lado (ver PendingSalesCard/Caja, que solo
+    // hacen seguimiento de ventas, no de órdenes de reparación entregadas).
+    const balance = Number(order.totalValue) - Number(order.paidAmount);
+    if (newStatus === "DELIVERED" && balance > 0) {
+      const confirmed = confirm(
+        `Esta orden tiene un saldo pendiente de ${formatCurrency(balance)}. ¿Marcar como Entregado de todas formas?`,
+      );
+      if (!confirmed) return;
+    }
+
     setError(null);
     setChangingStatus(true);
     try {
@@ -261,9 +275,17 @@ function InfoTab({ order, onChanged }: { order: RepairOrderDetail; onChanged: ()
           <CardHeader title="Falla y recepción" />
           <dl className="space-y-3 p-4 text-sm">
             <Detail label="Falla reportada" value={order.reportedIssue} />
+            <Detail
+              label="Categoría de la falla"
+              value={order.faultCategory ? FAULT_CATEGORY_LABELS[order.faultCategory] : undefined}
+            />
             <Detail label="Motivo de ingreso" value={order.entryReason} />
             <Detail label="Estado físico" value={order.physicalCondition} />
             <Detail label="Fecha de ingreso" value={formatDateTime(order.entryDate)} />
+            <Detail
+              label="Fecha estimada de entrega"
+              value={order.estimatedDeliveryDate ? formatDate(order.estimatedDeliveryDate) : undefined}
+            />
             <Detail
               label="Fecha de entrega"
               value={order.deliveryDate ? formatDateTime(order.deliveryDate) : undefined}
@@ -383,6 +405,7 @@ function EditOrderInfoForm({
   onCancel: () => void;
 }) {
   const [reportedIssue, setReportedIssue] = useState(order.reportedIssue);
+  const [faultCategory, setFaultCategory] = useState(order.faultCategory ?? "");
   const [entryReason, setEntryReason] = useState(order.entryReason ?? "");
   const [physicalCondition, setPhysicalCondition] = useState(order.physicalCondition ?? "");
   const [notes, setNotes] = useState(order.notes ?? "");
@@ -393,6 +416,9 @@ function EditOrderInfoForm({
   const [mouseReceived, setMouseReceived] = useState(order.mouseReceived);
   const [deliveryDate, setDeliveryDate] = useState(
     order.deliveryDate ? toDateInputValue(order.deliveryDate) : "",
+  );
+  const [estimatedDeliveryDate, setEstimatedDeliveryDate] = useState(
+    order.estimatedDeliveryDate ? toDateInputValue(order.estimatedDeliveryDate) : "",
   );
 
   const [saving, setSaving] = useState(false);
@@ -405,6 +431,7 @@ function EditOrderInfoForm({
     try {
       await api.patch(`/repair-orders/${order.id}`, {
         reportedIssue,
+        faultCategory: faultCategory || undefined,
         entryReason: entryReason || undefined,
         physicalCondition: physicalCondition || undefined,
         notes: notes || undefined,
@@ -414,6 +441,7 @@ function EditOrderInfoForm({
         keyboardReceived,
         mouseReceived,
         deliveryDate: deliveryDate || undefined,
+        estimatedDeliveryDate: estimatedDeliveryDate || undefined,
       });
       onSaved();
     } catch (err) {
@@ -433,6 +461,17 @@ function EditOrderInfoForm({
           <Input value={reportedIssue} onChange={(e) => setReportedIssue(e.target.value)} required />
         </Field>
 
+        <Field label="Categoría de la falla (opcional)">
+          <Select value={faultCategory} onChange={(e) => setFaultCategory(e.target.value)}>
+            <option value="">Sin categoría</option>
+            {FAULT_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {FAULT_CATEGORY_LABELS[c]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
         <div className="grid grid-cols-2 gap-3">
           <Field label="Motivo de ingreso">
             <Input value={entryReason} onChange={(e) => setEntryReason(e.target.value)} />
@@ -442,9 +481,18 @@ function EditOrderInfoForm({
           </Field>
         </div>
 
-        <Field label="Fecha de entrega (opcional)">
-          <Input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Fecha estimada de entrega (opcional)">
+            <Input
+              type="date"
+              value={estimatedDeliveryDate}
+              onChange={(e) => setEstimatedDeliveryDate(e.target.value)}
+            />
+          </Field>
+          <Field label="Fecha de entrega (opcional)">
+            <Input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
+          </Field>
+        </div>
 
         <fieldset className="space-y-2">
           <legend className="text-xs uppercase tracking-wide text-ink-muted">Accesorios recibidos</legend>

@@ -73,6 +73,7 @@ export type Device = {
   disk?: string | null;
   operatingSystem?: string | null;
   notes?: string | null;
+  contactName?: string | null;
   status?: "ACTIVE" | "INACTIVE";
   customer?: { id: number; fullName: string; phone?: string | null };
   repairOrders?: { id: number; orderCode: string; status: RepairStatus; entryDate: string }[];
@@ -117,6 +118,42 @@ export const REPAIR_STATUS_LABELS: Record<RepairStatus, string> = {
   WARRANTY: "En garantía",
 };
 
+export const FAULT_CATEGORIES = [
+  "NO_ENCIENDE",
+  "PANTALLA",
+  "BATERIA",
+  "TECLADO",
+  "CARGADOR_PUERTO_CARGA",
+  "DISCO_ALMACENAMIENTO",
+  "SOFTWARE_SISTEMA_OPERATIVO",
+  "VIRUS_MALWARE",
+  "RED_WIFI",
+  "SOBRECALENTAMIENTO_VENTILADOR",
+  "AUDIO_SONIDO",
+  "CAMARA",
+  "MANTENIMIENTO_PREVENTIVO",
+  "OTRO",
+] as const;
+
+export type FaultCategory = (typeof FAULT_CATEGORIES)[number];
+
+export const FAULT_CATEGORY_LABELS: Record<FaultCategory, string> = {
+  NO_ENCIENDE: "No enciende",
+  PANTALLA: "Pantalla",
+  BATERIA: "Batería",
+  TECLADO: "Teclado",
+  CARGADOR_PUERTO_CARGA: "Cargador / puerto de carga",
+  DISCO_ALMACENAMIENTO: "Disco / almacenamiento",
+  SOFTWARE_SISTEMA_OPERATIVO: "Software / sistema operativo",
+  VIRUS_MALWARE: "Virus / malware",
+  RED_WIFI: "Red / WiFi",
+  SOBRECALENTAMIENTO_VENTILADOR: "Sobrecalentamiento / ventilador",
+  AUDIO_SONIDO: "Audio / sonido",
+  CAMARA: "Cámara",
+  MANTENIMIENTO_PREVENTIVO: "Mantenimiento preventivo",
+  OTRO: "Otro",
+};
+
 export type RepairOrderListItem = {
   id: number;
   orderCode: string;
@@ -130,6 +167,7 @@ export type RepairOrderListItem = {
   // Cuándo pasó a "Listo para entrega" por última vez — null si nunca ha
   // estado en ese estado. Ver RepairOrdersService.findAll (mapListItem).
   readyForPickupSince?: string | null;
+  estimatedDeliveryDate?: string | null;
 };
 
 export type StatusHistoryEntry = {
@@ -362,7 +400,9 @@ export type RepairOrderDetail = {
   status: RepairStatus;
   entryDate: string;
   deliveryDate?: string | null;
+  estimatedDeliveryDate?: string | null;
   reportedIssue: string;
+  faultCategory?: FaultCategory | null;
   entryReason?: string | null;
   physicalCondition?: string | null;
   accessoriesNotes?: string | null;
@@ -724,6 +764,7 @@ export type Purchase = {
   total: string;
   paymentMethod?: string | null;
   paymentStatus: "PENDING" | "PARTIAL" | "PAID";
+  status?: "ACTIVE" | "INACTIVE";
   supplier: { id: number; name: string };
   items?: PurchaseItem[];
 };

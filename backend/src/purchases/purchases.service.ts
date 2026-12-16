@@ -202,4 +202,63 @@ export class PurchasesService {
 
     return purchase;
   }
+
+  /**
+   * Anula una compra: revierte el stock que había entrado (cada ítem, con
+   * un movimiento RETURN de cantidad negativa) y, si ya estaba PAID, el
+   * egreso de caja correspondiente — mismo criterio que SalesService.cancel.
+   * Nunca se borra (Regla 1): queda como INACTIVE, visible en el
+   * histórico. No revierte Product.cost (quedó en el costo de esta
+   * compra, "último costo" — ver create()): recalcularlo exigiría guardar
+   * el costo anterior de cada producto, un cambio de modelo que no se hizo
+   * en esta fase, igual que la simplificación ya documentada ahí.
+   */
+  async cancel(id: number, actingUserId: number) {
+    const purchase = await this.prisma.purchase.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+    if (!purchase) {
+      throw new NotFoundException("Compra no encontrada");
+    }
+    if (purchase.status === "INACTIVE") {
+      throw new NotFoundException("Esta compra ya está cancelada");
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of purchase.items) {
+        await this.movements.applyMovement(tx, {
+          productId: item.productId,
+          type: InventoryMovementType.RETURN,
+          quantity: -item.quantity, // revierte lo que había entrado
+          purchaseId: id,
+          userId: actingUserId,
+          notes: "Reversión: compra cancelada",
+        });
+      }
+
+      // Solo si ya estaba PAID salió dinero real de caja — si seguía
+      // PENDING/PARTIAL, no hay ningún egreso que revertir.
+      if (purchase.paymentStatus === "PAID") {
+        await this.cash.reversePurchaseExpenseIfStillOpen(tx, {
+          purchaseId: id,
+          amount: Number(purchase.total),
+          userId: actingUserId,
+          description: `Reversión: compra #${id} cancelada`,
+        });
+      }
+
+      await tx.purchase.update({ where: { id }, data: { status: "INACTIVE" } });
+    });
+
+    await this.audit.log({
+      userId: actingUserId,
+      action: "CANCEL",
+      entityType: "Purchase",
+      entityId: id,
+      previousValue: { status: purchase.status, paymentStatus: purchase.paymentStatus },
+    });
+
+    return this.findOne(id);
+  }
 }

@@ -42,4 +42,10 @@ export class CreateDeviceDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  // Para clientes empresa: quién usa este equipo dentro de la compañía —
+  // ver comentario en schema.prisma (Device.contactName).
+  @IsOptional()
+  @IsString()
+  contactName?: string;
 }

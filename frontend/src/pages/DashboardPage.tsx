@@ -16,10 +16,12 @@ import { api, ApiError } from "@/lib/api";
 import type {
   BrandCount,
   DashboardSummary,
+  FaultCategory,
   IssueCount,
   MonthlyCount,
   MonthlyRevenue,
 } from "@/lib/types";
+import { FAULT_CATEGORY_LABELS } from "@/lib/types";
 import { Card, CardHeader, ErrorBanner, Spinner } from "@/components/ui";
 import { formatCurrency, formatMonthLabel } from "@/lib/format";
 
@@ -255,7 +257,14 @@ export function DashboardPage() {
           <CardHeader title="Fallas más frecuentes" />
           <div className="h-56 p-4">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.commonIssues} layout="vertical" margin={{ left: 16 }}>
+              <BarChart
+                data={data.commonIssues.map((i) => ({
+                  ...i,
+                  issue: FAULT_CATEGORY_LABELS[i.issue as FaultCategory] ?? i.issue,
+                }))}
+                layout="vertical"
+                margin={{ left: 16 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis type="number" stroke="var(--text-muted)" fontSize={12} allowDecimals={false} />
                 <YAxis dataKey="issue" type="category" stroke="var(--text-muted)" fontSize={12} width={120} />
@@ -265,8 +274,8 @@ export function DashboardPage() {
             </ResponsiveContainer>
           </div>
           <p className="border-t border-border px-4 py-2 text-xs text-ink-muted">
-            Agrupado por texto tal cual se reportó — "no enciende" y "no prende" cuentan aparte (ver
-            limitación documentada en el backend, Fase 12).
+            Agrupado por categoría fija de falla, elegida al ingresar el equipo — las órdenes sin
+            categoría (ingresadas antes de este cambio) no entran en el conteo.
           </p>
         </Card>
       </div>

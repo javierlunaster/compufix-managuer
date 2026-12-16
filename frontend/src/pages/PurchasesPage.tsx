@@ -104,6 +104,22 @@ export function PurchasesPage() {
     }
   }
 
+  async function handleCancel(purchaseId: number) {
+    if (
+      !confirm(
+        "¿Anular esta compra? Se revierte el stock que había entrado y, si ya estaba pagada, el egreso de caja correspondiente. No se puede deshacer.",
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.post(`/purchases/${purchaseId}/cancel`);
+      reload();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "No se pudo anular la compra");
+    }
+  }
+
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex items-center justify-between">
@@ -225,6 +241,7 @@ export function PurchasesPage() {
                 <th className="px-4 py-2">Proveedor</th>
                 <th className="px-4 py-2">Total</th>
                 <th className="px-4 py-2">Estado de pago</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -253,6 +270,14 @@ export function PurchasesPage() {
                         </option>
                       ))}
                     </Select>
+                  </td>
+                  <td className="px-4 py-2">
+                    <button
+                      onClick={() => handleCancel(p.id)}
+                      className="text-xs text-danger hover:underline"
+                    >
+                      Anular
+                    </button>
                   </td>
                 </tr>
               ))}

@@ -670,6 +670,31 @@ model ServiceJobItem {
 // 8. ÓRDENES DE REPARACIÓN (entidad central del sistema)
 // -----------------------------------------------------------------------------
 
+// Categorías fijas de falla — antes "Fallas más frecuentes" (Panel) agrupaba
+// reportedIssue como texto libre, así que "No enciende" y "No prende"
+// contaban como fallas distintas (ver comentario en
+// DashboardService.getCommonIssues). reportedIssue se conserva como el
+// detalle en texto libre; esta categoría es lo que de verdad se agrupa.
+// Nullable porque las órdenes ya existentes no tienen cómo clasificarse
+// retroactivamente — el conteo del Panel solo refleja órdenes nuevas que
+// sí eligieron una categoría.
+enum FaultCategory {
+  NO_ENCIENDE
+  PANTALLA
+  BATERIA
+  TECLADO
+  CARGADOR_PUERTO_CARGA
+  DISCO_ALMACENAMIENTO
+  SOFTWARE_SISTEMA_OPERATIVO
+  VIRUS_MALWARE
+  RED_WIFI
+  SOBRECALENTAMIENTO_VENTILADOR
+  AUDIO_SONIDO
+  CAMARA
+  MANTENIMIENTO_PREVENTIVO
+  OTRO
+}
+
 enum RepairStatus {
   RECEIVED // Ingresado
   DIAGNOSING // En diagnóstico
@@ -721,6 +746,9 @@ model RepairOrder {
 
   entryReason   String?
   reportedIssue String
+  // Ver comentario del enum FaultCategory — reportedIssue sigue siendo el
+  // detalle en texto libre, esta es la categoría fija para agrupar.
+  faultCategory FaultCategory?
   status        RepairStatus @default(RECEIVED)
 
   totalValue Decimal @default(0) @db.Decimal(12, 2)
@@ -729,6 +757,12 @@ model RepairOrder {
 
   entryDate    DateTime     @default(now())
   deliveryDate DateTime?
+  // Fecha estimada en que el equipo quedaría listo — a diferencia de
+  // deliveryDate (la entrega real, que se fija al marcar Entregado), esta
+  // es una proyección editable que el personal ajusta a mano. No calcula
+  // nada automáticamente: ni se asume un plazo por tipo de falla, ni se
+  // actualiza sola al cambiar de estado.
+  estimatedDeliveryDate DateTime?
   notes        String?
   recordStatus RecordStatus @default(ACTIVE)
 
@@ -780,6 +814,10 @@ model Device {
   disk            String?
   operatingSystem String?
   notes           String?
+  // Para clientes empresa: quién usa este equipo dentro de la compañía
+  // (ej. "Recepción — María Gómez") — antes se metía ese dato a mano
+  // dentro de `model`, mezclado con la marca/modelo real del equipo.
+  contactName     String?
 
   status    RecordStatus @default(ACTIVE)
   createdAt DateTime     @default(now())
