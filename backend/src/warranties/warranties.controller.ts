@@ -13,17 +13,21 @@ export class WarrantiesController {
     private repairOrdersService: RepairOrdersService,
   ) {}
 
-  // GET /warranties?status=ACTIVE&expiringWithinDays=30
+  // GET /warranties?status=ACTIVE&expiringWithinDays=30&page=&pageSize=
   @Get()
   findAll(
     @CurrentUser() actingUser: AuthenticatedUser,
     @Query("status") status?: WarrantyStatus,
     @Query("expiringWithinDays") expiringWithinDays?: string,
+    @Query("page") page?: string,
+    @Query("pageSize") pageSize?: string,
   ) {
     return this.warrantiesService.findAll(
       {
         status,
         expiringWithinDays: expiringWithinDays ? Number(expiringWithinDays) : undefined,
+        page: page ? Number(page) : undefined,
+        pageSize: pageSize ? Number(pageSize) : undefined,
       },
       actingUser,
     );

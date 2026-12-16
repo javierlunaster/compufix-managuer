@@ -20,10 +20,17 @@ export class SalesController {
   }
 
   @Get()
-  findAll(@Query("customerId") customerId?: string, @Query("search") search?: string) {
+  findAll(
+    @Query("customerId") customerId?: string,
+    @Query("search") search?: string,
+    @Query("page") page?: string,
+    @Query("pageSize") pageSize?: string,
+  ) {
     return this.salesService.findAll({
       customerId: customerId ? Number(customerId) : undefined,
       search,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
     });
   }
 

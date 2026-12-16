@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
-import type { QuotationListItem, QuotationStatus } from "@/lib/types";
+import type { Paginated, QuotationListItem, QuotationStatus } from "@/lib/types";
 import { QUOTATION_STATUSES, QUOTATION_STATUS_LABELS } from "@/lib/types";
-import { Button, Card, EmptyState, ErrorBanner, Input, Select, Spinner } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorBanner, Input, Pagination, Select, Spinner } from "@/components/ui";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 const STATUS_COLOR: Record<QuotationStatus, string> = {
@@ -21,27 +21,47 @@ const STATUS_COLOR: Record<QuotationStatus, string> = {
 // una ya convertida/rechazada/vencida es historia cerrada (ver
 // QuotationGroupsService en el backend, mismo criterio).
 const GROUPABLE_STATUSES: QuotationStatus[] = ["DRAFT", "SENT", "PENDING"];
+const PAGE_SIZE = 20;
 
 export function QuotationsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
   const status = (params.get("status") as QuotationStatus | null) ?? "";
+  const page = Number(params.get("page") ?? "1") || 1;
 
-  const { data: quotations, loading, error } = useFetch(
-    () => api.get<QuotationListItem[]>("/quotations", { search, status: status || undefined }),
-    [search, status],
+  const { data: result, loading, error } = useFetch(
+    () =>
+      api.get<Paginated<QuotationListItem>>("/quotations", {
+        search,
+        status: status || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      }),
+    [search, status, page],
   );
+  const quotations = result?.data;
 
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [grouping, setGrouping] = useState(false);
   const [groupError, setGroupError] = useState<string | null>(null);
 
+  // Con paginación, una cotización seleccionada en otra página deja de
+  // estar en `quotations` — en vez de dejar una selección "fantasma" que
+  // ya no se ve en pantalla, se limpia al cambiar de página.
+  useEffect(() => {
+    setSelected(new Set());
+  }, [page]);
+
+  // Cualquier cambio de filtro vuelve a la página 1 — igual criterio que
+  // RepairOrdersPage: si no, se puede quedar en una página que ya no
+  // existe para el nuevo filtro.
   function updateParam(key: string, value: string) {
     setParams((p) => {
       const next = Object.fromEntries(p);
       if (value) next[key] = value;
       else delete next[key];
+      delete next.page;
       return next;
     });
   }
@@ -200,6 +220,16 @@ export function QuotationsPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {!loading && result && (
+          <Pagination
+            page={result.page}
+            pageSize={result.pageSize}
+            total={result.total}
+            onPageChange={(p) =>
+              setParams((prev) => ({ ...Object.fromEntries(prev), page: String(p) }))
+            }
+          />
         )}
       </Card>
 

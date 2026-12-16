@@ -148,7 +148,7 @@ export class SalesService {
     return { ...(await this.findOne(sale.id)), cashRecorded: sale.cashRecorded };
   }
 
-  async findAll(params: { customerId?: number; search?: string }) {
+  async findAll(params: { customerId?: number; search?: string; page?: number; pageSize?: number }) {
     const where: Prisma.SaleWhereInput = { status: "ACTIVE" };
     if (params.customerId) {
       where.customerId = params.customerId;
@@ -157,15 +157,23 @@ export class SalesService {
       where.invoiceNumber = { contains: params.search, mode: "insensitive" };
     }
 
-    return this.prisma.sale.findMany({
-      where,
-      include: {
-        customer: { select: { id: true, fullName: true } },
-        seller: { select: { id: true, fullName: true } },
-      },
-      orderBy: { date: "desc" },
-      take: 100,
-    });
+    const page = params.page && params.page > 0 ? params.page : 1;
+    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 50;
+
+    const [data, total] = await Promise.all([
+      this.prisma.sale.findMany({
+        where,
+        include: {
+          customer: { select: { id: true, fullName: true } },
+          seller: { select: { id: true, fullName: true } },
+        },
+        orderBy: { date: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.sale.count({ where }),
+    ]);
+    return { data, total, page, pageSize };
   }
 
   /**

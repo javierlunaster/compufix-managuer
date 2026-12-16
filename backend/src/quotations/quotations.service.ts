@@ -1,8 +1,11 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnApplicationBootstrap,
 } from "@nestjs/common";
+import { Cron } from "@nestjs/schedule";
 import { Prisma, QuotationStatus, RepairStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -11,6 +14,7 @@ import { RepairServicesService } from "../repair-services/repair-services.servic
 import { normalizeName } from "../common/utils/normalize-name.util";
 import { MailService } from "../mail/mail.service";
 import { formatCurrency } from "../common/utils/format.util";
+import { effectiveQuotationStatus } from "../common/utils/quotation-status.util";
 import { CreateQuotationDto } from "./dto/create-quotation.dto";
 import { UpdateQuotationDto } from "./dto/update-quotation.dto";
 import { UpdateQuotationStatusDto } from "./dto/update-quotation-status.dto";
@@ -40,7 +44,9 @@ function computeTotals(
 }
 
 @Injectable()
-export class QuotationsService {
+export class QuotationsService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(QuotationsService.name);
+
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
@@ -48,6 +54,36 @@ export class QuotationsService {
     private repairServices: RepairServicesService,
     private mail: MailService,
   ) {}
+
+  /**
+   * Una cotización "Enviada"/"Pendiente" nunca vencía sola: solo se
+   * revisaba su fecha al hacer un reclamo o al leerla (ver
+   * effectiveQuotationStatus, que cubre el intervalo entre que vence y
+   * esta corrida). Mismo patrón que WarrantiesService.expireOverdueWarranties
+   * — corre a diario y también al arrancar el servidor.
+   */
+  @Cron("10 0 * * *", { timeZone: "America/Bogota" })
+  async expireOverdueQuotations() {
+    const result = await this.prisma.customerQuotation.updateMany({
+      where: {
+        status: { in: [QuotationStatus.SENT, QuotationStatus.PENDING] },
+        validUntil: { lt: new Date() },
+      },
+      data: { status: QuotationStatus.EXPIRED },
+    });
+    if (result.count > 0) {
+      this.logger.log(`Cotizaciones marcadas como vencidas: ${result.count}`);
+    }
+    return result.count;
+  }
+
+  async onApplicationBootstrap() {
+    try {
+      await this.expireOverdueQuotations();
+    } catch (err) {
+      this.logger.error("No se pudieron marcar las cotizaciones vencidas al arrancar", err as Error);
+    }
+  }
 
   async create(dto: CreateQuotationDto, actingUserId: number) {
     const customer = await this.prisma.customer.findUnique({
@@ -128,10 +164,28 @@ export class QuotationsService {
     return this.findOne(quotation.id);
   }
 
-  async findAll(params: { search?: string; status?: QuotationStatus; customerId?: number }) {
+  async findAll(params: {
+    search?: string;
+    status?: QuotationStatus;
+    customerId?: number;
+    page?: number;
+    pageSize?: number;
+  }) {
     const where: Prisma.CustomerQuotationWhereInput = {};
+    const now = new Date();
 
-    if (params.status) {
+    // Se filtra también por fecha, no solo por el estado guardado — igual
+    // criterio que WarrantiesService.findAll: así la lista queda bien
+    // aunque el proceso diario todavía no haya corrido.
+    if (params.status === QuotationStatus.EXPIRED) {
+      where.OR = [
+        { status: QuotationStatus.EXPIRED },
+        { status: { in: [QuotationStatus.SENT, QuotationStatus.PENDING] }, validUntil: { lt: now } },
+      ];
+    } else if (params.status === QuotationStatus.SENT || params.status === QuotationStatus.PENDING) {
+      where.status = params.status;
+      where.OR = [{ validUntil: null }, { validUntil: { gte: now } }];
+    } else if (params.status) {
       where.status = params.status;
     }
     if (params.customerId) {
@@ -139,22 +193,40 @@ export class QuotationsService {
     }
     if (params.search) {
       const normalizedTerm = normalizeName(params.search);
-      where.OR = [
+      // where.OR ya pudo quedar ocupado por el filtro de vencimiento de
+      // arriba — se combina con AND en vez de pisarlo.
+      const searchOr: Prisma.CustomerQuotationWhereInput[] = [
         { quotationNumber: { contains: params.search, mode: "insensitive" } },
         { customer: { normalizedName: { contains: normalizedTerm } } },
       ];
+      if (where.OR) {
+        where.AND = [{ OR: where.OR }, { OR: searchOr }];
+        delete where.OR;
+      } else {
+        where.OR = searchOr;
+      }
     }
 
-    return this.prisma.customerQuotation.findMany({
-      where,
-      include: {
-        customer: { select: { id: true, fullName: true } },
-        sourceOrder: { select: { id: true, orderCode: true } },
-        group: { select: { id: true, groupNumber: true } },
-      },
-      orderBy: { date: "desc" },
-      take: 100,
-    });
+    const page = params.page && params.page > 0 ? params.page : 1;
+    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 50;
+
+    const [rows, total] = await Promise.all([
+      this.prisma.customerQuotation.findMany({
+        where,
+        include: {
+          customer: { select: { id: true, fullName: true } },
+          sourceOrder: { select: { id: true, orderCode: true } },
+          group: { select: { id: true, groupNumber: true } },
+        },
+        orderBy: { date: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.customerQuotation.count({ where }),
+    ]);
+
+    const data = rows.map((q) => ({ ...q, status: effectiveQuotationStatus(q, now) }));
+    return { data, total, page, pageSize };
   }
 
   async findOne(id: number) {
@@ -165,7 +237,7 @@ export class QuotationsService {
     if (!quotation) {
       throw new NotFoundException("Cotización no encontrada");
     }
-    return quotation;
+    return { ...quotation, status: effectiveQuotationStatus(quotation) };
   }
 
   // Se puede seguir editando (totales, ítems) mientras el cliente todavía

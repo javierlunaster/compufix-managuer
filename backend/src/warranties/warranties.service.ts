@@ -108,7 +108,7 @@ export class WarrantiesService implements OnApplicationBootstrap {
    * alimentará ya puede existir y probarse desde ya.
    */
   async findAll(
-    params: { status?: WarrantyStatus; expiringWithinDays?: number },
+    params: { status?: WarrantyStatus; expiringWithinDays?: number; page?: number; pageSize?: number },
     actingUser?: AuthenticatedUser,
   ) {
     const where: Prisma.WarrantyWhereInput = {};
@@ -140,21 +140,29 @@ export class WarrantiesService implements OnApplicationBootstrap {
       where.repairOrder = { technicianId: actingUser.id };
     }
 
-    const warranties = await this.prisma.warranty.findMany({
-      where,
-      include: {
-        repairOrder: {
-          select: {
-            id: true,
-            orderCode: true,
-            customer: { select: { id: true, fullName: true, phone: true } },
+    const page = params.page && params.page > 0 ? params.page : 1;
+    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 50;
+
+    const [rows, total] = await Promise.all([
+      this.prisma.warranty.findMany({
+        where,
+        include: {
+          repairOrder: {
+            select: {
+              id: true,
+              orderCode: true,
+              customer: { select: { id: true, fullName: true, phone: true } },
+            },
           },
         },
-      },
-      orderBy: { warrantyEndDate: "asc" },
-      take: 100,
-    });
-    return warranties.map((w) => ({ ...w, status: effectiveWarrantyStatus(w, now) }));
+        orderBy: { warrantyEndDate: "asc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.warranty.count({ where }),
+    ]);
+    const data = rows.map((w) => ({ ...w, status: effectiveWarrantyStatus(w, now) }));
+    return { data, total, page, pageSize };
   }
 
   async findOne(id: number) {

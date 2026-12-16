@@ -3,6 +3,7 @@ import { Prisma, QuotationStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { QuotationsService } from "../quotations/quotations.service";
+import { effectiveQuotationStatus } from "../common/utils/quotation-status.util";
 import { CreateQuotationGroupDto } from "./dto/create-quotation-group.dto";
 
 // Una cotización ya CONVERTED/REJECTED/EXPIRED es historia cerrada — no
@@ -149,14 +150,21 @@ export class QuotationGroupsService {
    */
   private withComputed(group: GroupWithQuotations) {
     const total = group.quotations.reduce((sum, q) => sum + Number(q.total), 0);
-    const statuses = group.quotations.map((q) => q.status);
+    // effectiveQuotationStatus antes de agregar — si no, una cotización
+    // vencida pero aún guardada como SENT/PENDING en la base de datos
+    // (el proceso diario todavía no corrió) hacía que el grupo completo
+    // se mostrara como "Pendiente" en vez de reflejar que ya venció.
+    const statuses = group.quotations.map((q) => effectiveQuotationStatus(q));
     let status: QuotationStatus = QuotationStatus.PENDING;
     if (statuses.every((s) => s === QuotationStatus.APPROVED || s === QuotationStatus.CONVERTED)) {
       status = QuotationStatus.APPROVED;
     } else if (statuses.every((s) => s === QuotationStatus.REJECTED)) {
       status = QuotationStatus.REJECTED;
+    } else if (statuses.every((s) => s === QuotationStatus.EXPIRED || s === QuotationStatus.REJECTED)) {
+      status = QuotationStatus.EXPIRED;
     }
-    return { ...group, total, status };
+    const quotations = group.quotations.map((q) => ({ ...q, status: effectiveQuotationStatus(q) }));
+    return { ...group, quotations, total, status };
   }
 
   private async ensureGroupStatusChangeable(id: number) {

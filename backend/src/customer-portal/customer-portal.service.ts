@@ -5,6 +5,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { RepairOrdersService } from "../repair-orders/repair-orders.service";
 import { MailService } from "../mail/mail.service";
 import { formatCurrency } from "../common/utils/format.util";
+import { effectiveQuotationStatus } from "../common/utils/quotation-status.util";
 import { CustomerPortalLoginDto } from "./dto/customer-portal-login.dto";
 
 @Injectable()
@@ -238,8 +239,8 @@ export class CustomerPortalService {
   // muestra al cliente a través del grupo, no suelta además: mostrar las
   // 9 por separado Y la unificada sería confuso ("¿tengo que aprobar 10
   // cosas?").
-  findMyQuotations(customerId: number) {
-    return this.prisma.customerQuotation.findMany({
+  async findMyQuotations(customerId: number) {
+    const quotations = await this.prisma.customerQuotation.findMany({
       where: { customerId, groupId: null },
       select: {
         id: true,
@@ -252,6 +253,7 @@ export class CustomerPortalService {
       },
       orderBy: { date: "desc" },
     });
+    return quotations.map((q) => ({ ...q, status: effectiveQuotationStatus(q) }));
   }
 
   async findMyQuotationDetail(customerId: number, quotationId: number) {
@@ -292,7 +294,7 @@ export class CustomerPortalService {
     }
 
     const { customerId: _omit, ...safeQuotation } = quotation;
-    return safeQuotation;
+    return { ...safeQuotation, status: effectiveQuotationStatus(safeQuotation) };
   }
 
   private async ensureOwnedAndApprovable(customerId: number, quotationId: number) {
@@ -300,7 +302,11 @@ export class CustomerPortalService {
     if (!quotation || quotation.customerId !== customerId) {
       throw new NotFoundException("Cotización no encontrada");
     }
-    if (!this.APPROVABLE_STATUSES.includes(quotation.status)) {
+    // effectiveQuotationStatus, no quotation.status directo: sin esto, una
+    // cotización que ya venció por fecha pero que el proceso diario
+    // todavía no marcó como EXPIRED en la base de datos se podía seguir
+    // aprobando desde el portal durante ese intervalo.
+    if (!this.APPROVABLE_STATUSES.includes(effectiveQuotationStatus(quotation))) {
       throw new BadRequestException("Esta cotización ya no está pendiente de tu respuesta");
     }
     return quotation;
@@ -375,18 +381,23 @@ export class CustomerPortalService {
   // QuotationGroupsService (lado del personal). Acá el cliente solo ve y
   // aprueba/rechaza, nunca crea ni edita el grupo.
 
-  private withGroupTotal<T extends { quotations: { status: QuotationStatus; total: unknown }[] }>(
-    group: T,
-  ) {
+  private withGroupTotal<
+    T extends { quotations: { status: QuotationStatus; validUntil: Date | null; total: unknown }[] },
+  >(group: T) {
     const total = group.quotations.reduce((sum, q) => sum + Number(q.total), 0);
-    const statuses = group.quotations.map((q) => q.status);
+    // effectiveQuotationStatus antes de agregar — mismo motivo que
+    // QuotationGroupsService.withComputed (lado del personal).
+    const quotations = group.quotations.map((q) => ({ ...q, status: effectiveQuotationStatus(q) }));
+    const statuses = quotations.map((q) => q.status);
     let status: QuotationStatus = QuotationStatus.PENDING;
     if (statuses.every((s) => s === QuotationStatus.APPROVED || s === QuotationStatus.CONVERTED)) {
       status = QuotationStatus.APPROVED;
     } else if (statuses.every((s) => s === QuotationStatus.REJECTED)) {
       status = QuotationStatus.REJECTED;
+    } else if (statuses.every((s) => s === QuotationStatus.EXPIRED || s === QuotationStatus.REJECTED)) {
+      status = QuotationStatus.EXPIRED;
     }
-    return { ...group, total, status };
+    return { ...group, quotations, total, status };
   }
 
   async findMyQuotationGroups(customerId: number) {
@@ -397,7 +408,7 @@ export class CustomerPortalService {
         groupNumber: true,
         date: true,
         quotations: {
-          select: { id: true, status: true, total: true },
+          select: { id: true, status: true, validUntil: true, total: true },
         },
       },
       orderBy: { date: "desc" },
@@ -419,6 +430,7 @@ export class CustomerPortalService {
             id: true,
             quotationNumber: true,
             status: true,
+            validUntil: true,
             total: true,
             sourceOrder: { select: { id: true, orderCode: true } },
             items: {
@@ -457,7 +469,7 @@ export class CustomerPortalService {
     }
     if (
       group.quotations.length === 0 ||
-      !group.quotations.every((q) => this.APPROVABLE_STATUSES.includes(q.status))
+      !group.quotations.every((q) => this.APPROVABLE_STATUSES.includes(effectiveQuotationStatus(q)))
     ) {
       throw new BadRequestException("Esta cotización ya no está pendiente de tu respuesta");
     }

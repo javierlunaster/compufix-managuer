@@ -28,17 +28,21 @@ export class QuotationsController {
     return this.quotationsService.create(dto, actingUser.id);
   }
 
-  // GET /quotations?search=&status=&customerId=
+  // GET /quotations?search=&status=&customerId=&page=&pageSize=
   @Get()
   findAll(
     @Query("search") search?: string,
     @Query("status") status?: QuotationStatus,
     @Query("customerId") customerId?: string,
+    @Query("page") page?: string,
+    @Query("pageSize") pageSize?: string,
   ) {
     return this.quotationsService.findAll({
       search,
       status,
       customerId: customerId ? Number(customerId) : undefined,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
     });
   }
 

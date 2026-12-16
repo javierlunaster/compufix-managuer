@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { normalizeName } from "../common/utils/normalize-name.util";
+import { normalizePhone } from "../common/utils/normalize-phone.util";
 import { CreateCustomerDto } from "./dto/create-customer.dto";
 import { UpdateCustomerDto } from "./dto/update-customer.dto";
 
@@ -21,6 +22,40 @@ export class CustomersService {
    * duplicados para que la interfaz le pregunte al usuario "¿es este mismo
    * cliente?" en vez de crear un registro nuevo silenciosamente.
    */
+  /**
+   * A diferencia del nombre (dos personas distintas pueden llamarse igual,
+   * de ahí que ese chequeo se pueda saltar con confirmCreateDespiteDuplicate),
+   * dos clientes ACTIVOS con el MISMO documento nunca es correcto — el
+   * portal de clientes entra con documento como usuario y toma el primero
+   * que encuentra (ver CustomerPortalService.login), así que un duplicado
+   * real deja al segundo cliente sin poder entrar nunca a su propia cuenta.
+   * Por eso este chequeo no tiene forma de saltarlo: si de verdad son dos
+   * personas distintas, alguna de las dos tiene el documento mal digitado.
+   * No se migra documentId a una restricción UNIQUE en la base de datos
+   * todavía porque ya existen duplicados en producción (ver el informe de
+   * mejoras) — habría que resolverlos primero o la migración fallaría al
+   * desplegar.
+   */
+  private async ensureDocumentIdNotTaken(documentId: string | null | undefined, excludeId?: number) {
+    const trimmed = documentId?.trim();
+    if (!trimmed) return;
+
+    const existing = await this.prisma.customer.findFirst({
+      where: {
+        documentId: trimmed,
+        status: "ACTIVE",
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true, fullName: true },
+    });
+
+    if (existing) {
+      throw new ConflictException(
+        `Ya existe un cliente activo con el documento ${trimmed}: ${existing.fullName}. Verifica el número — dos clientes no pueden compartir el mismo documento.`,
+      );
+    }
+  }
+
   async create(dto: CreateCustomerDto, actingUserId: number) {
     const normalizedName = normalizeName(dto.fullName);
 
@@ -39,14 +74,16 @@ export class CustomersService {
       }
     }
 
+    await this.ensureDocumentIdNotTaken(dto.documentId);
+
     const customer = await this.prisma.customer.create({
       data: {
         fullName: dto.fullName,
         normalizedName,
         customerType: dto.customerType,
         documentId: dto.documentId,
-        phone: dto.phone,
-        whatsapp: dto.whatsapp,
+        phone: dto.phone ? normalizePhone(dto.phone) : dto.phone,
+        whatsapp: dto.whatsapp ? normalizePhone(dto.whatsapp) : dto.whatsapp,
         email: dto.email,
         address: dto.address,
         city: dto.city,
@@ -117,9 +154,19 @@ export class CustomersService {
   async update(id: number, dto: UpdateCustomerDto, actingUserId: number) {
     const before = await this.findOne(id);
 
+    if (dto.documentId !== undefined) {
+      await this.ensureDocumentIdNotTaken(dto.documentId, id);
+    }
+
     const data: Record<string, unknown> = { ...dto };
     if (dto.fullName) {
       data.normalizedName = normalizeName(dto.fullName);
+    }
+    if (dto.phone) {
+      data.phone = normalizePhone(dto.phone);
+    }
+    if (dto.whatsapp) {
+      data.whatsapp = normalizePhone(dto.whatsapp);
     }
 
     const customer = await this.prisma.customer.update({

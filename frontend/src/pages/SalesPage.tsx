@@ -15,6 +15,7 @@ import {
   ErrorBanner,
   Field,
   Input,
+  Pagination,
   Select,
   Spinner,
 } from "@/components/ui";
@@ -39,7 +40,12 @@ export function SalesPage() {
     user?.role === "Gerente" ||
     user?.role === "Recepción" ||
     user?.role === "Ventas";
-  const { data: sales, loading, error, reload } = useFetch(() => api.get<Sale[]>("/sales"), []);
+  const [page, setPage] = useState(1);
+  const { data: result, loading, error, reload } = useFetch(
+    () => api.get<Paginated<Sale>>("/sales", { page, pageSize: 20 }),
+    [page],
+  );
+  const sales = result?.data;
   const {
     data: pendingSales,
     loading: pendingLoading,
@@ -47,6 +53,10 @@ export function SalesPage() {
   } = useFetch(() => api.get<PendingSale[]>("/sales/pending"), []);
 
   function reloadAll() {
+    // Vuelve a la página 1: una venta nueva aparece arriba del todo (orden
+    // más reciente primero), así que es donde tiene que verse después de
+    // crearla o cancelarla.
+    setPage(1);
     reload();
     reloadPending();
   }
@@ -344,6 +354,14 @@ export function SalesPage() {
               })}
             </tbody>
           </table>
+        )}
+        {!loading && result && (
+          <Pagination
+            page={result.page}
+            pageSize={result.pageSize}
+            total={result.total}
+            onPageChange={setPage}
+          />
         )}
       </Card>
     </div>

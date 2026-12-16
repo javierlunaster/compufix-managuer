@@ -132,7 +132,7 @@ export class DashboardService {
       gastosDelMes,
       gananciaEstimada: ingresosDelMes - gastosDelMes,
       repuestosStockBajo: lowStockProducts.length,
-      garantiasPorVencer: warrantiesExpiring30d.length,
+      garantiasPorVencer: warrantiesExpiring30d.total,
       reparacionesPorTecnico,
     };
   }

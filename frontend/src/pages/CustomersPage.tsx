@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Customer, Paginated } from "@/lib/types";
+import { whatsappUrlForPhone } from "@/lib/phone";
 import {
   Button,
   Card,
@@ -77,22 +78,33 @@ export function CustomersPage() {
         )}
         {!loading && customers && customers.length > 0 && (
           <ul className="divide-y divide-border">
-            {customers.map((c) => (
-              <li key={c.id}>
-                <Link
-                  to={`/customers/${c.id}`}
-                  className="flex items-center justify-between px-4 py-3 hover:bg-surface-raised"
-                >
-                  <div>
+            {customers.map((c) => {
+              const whatsappLink = whatsappUrlForPhone(c.whatsapp || c.phone);
+              return (
+                <li key={c.id} className="flex items-center justify-between hover:bg-surface-raised">
+                  <Link to={`/customers/${c.id}`} className="flex-1 px-4 py-3">
                     <p className="font-medium text-ink">{c.fullName}</p>
                     <p className="text-sm text-ink-muted">
                       {c.phone ?? "Sin teléfono"} {c.documentId ? `· ${c.documentId}` : ""}
                     </p>
+                  </Link>
+                  <div className="flex items-center gap-3 px-4">
+                    {whatsappLink && (
+                      <a
+                        href={whatsappLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-xs text-success hover:underline"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                    <span className="font-mono text-xs text-ink-muted">#{c.id}</span>
                   </div>
-                  <span className="font-mono text-xs text-ink-muted">#{c.id}</span>
-                </Link>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
         {!loading && result && (

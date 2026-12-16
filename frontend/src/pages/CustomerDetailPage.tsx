@@ -4,6 +4,7 @@ import { api, ApiError } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Brand, Customer, DeviceTypeCatalog } from "@/lib/types";
 import { DeviceModelDatalist, DEVICE_MODELS_DATALIST_ID } from "@/components/DeviceModelDatalist";
+import { whatsappUrlForPhone } from "@/lib/phone";
 import {
   Button,
   Card,
@@ -59,6 +60,8 @@ export function CustomerDetailPage() {
     return <ErrorBanner message={error ?? "Cliente no encontrado"} />;
   }
 
+  const whatsappLink = whatsappUrlForPhone(customer.whatsapp || customer.phone);
+
   return (
     <div className="max-w-3xl space-y-4">
       <div className="flex items-center justify-between">
@@ -74,6 +77,16 @@ export function CustomerDetailPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          {whatsappLink && (
+            <a
+              href={whatsappLink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm text-ink hover:bg-surface-raised"
+            >
+              WhatsApp
+            </a>
+          )}
           <Button variant="secondary" onClick={() => setEditing((e) => !e)}>
             {editing ? "Cancelar" : "Editar"}
           </Button>

@@ -19,6 +19,7 @@ import { AdjustOrderTotalDto } from "./dto/adjust-order-total.dto";
 import { MailService } from "../mail/mail.service";
 import { StorageService } from "../storage/storage.service";
 import { formatCurrency } from "../common/utils/format.util";
+import { effectiveQuotationStatus } from "../common/utils/quotation-status.util";
 
 // Incluye estándar para el "expediente técnico" (sección 30 del brief).
 // Deliberadamente NO selecciona devicePasswordEncrypted: esa contraseña
@@ -61,7 +62,7 @@ const ORDER_DETAIL_INCLUDE = {
     include: { service: { select: { id: true, code: true, name: true, warrantyMonths: true } } },
   },
   quotations: {
-    select: { id: true, quotationNumber: true, status: true, total: true },
+    select: { id: true, quotationNumber: true, status: true, validUntil: true, total: true },
   },
   payments: {
     include: { user: { select: { id: true, fullName: true } } },
@@ -84,11 +85,19 @@ const ORDER_DETAIL_INCLUDE = {
   },
 } satisfies Prisma.RepairOrderInclude;
 
-function withBalance<T extends { totalValue: Prisma.Decimal; paidAmount: Prisma.Decimal }>(
-  order: T,
-) {
+function withBalance<
+  T extends {
+    totalValue: Prisma.Decimal;
+    paidAmount: Prisma.Decimal;
+    quotations: { status: QuotationStatus; validUntil: Date | null }[];
+  },
+>(order: T) {
   const balance = order.totalValue.minus(order.paidAmount);
-  return { ...order, balance };
+  // Mismo motivo que en todos los demás lugares que muestran el estado de
+  // una CustomerQuotation: sin esto, el expediente de la orden podía
+  // seguir mostrando "Enviada" en una cotización que ya venció por fecha.
+  const quotations = order.quotations.map((q) => ({ ...q, status: effectiveQuotationStatus(q) }));
+  return { ...order, balance, quotations };
 }
 
 @Injectable()

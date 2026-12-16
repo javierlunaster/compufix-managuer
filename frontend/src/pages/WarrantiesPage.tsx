@@ -1,30 +1,37 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
-import type { Warranty, WarrantyStatus } from "@/lib/types";
+import type { Paginated, Warranty, WarrantyStatus } from "@/lib/types";
 import { WARRANTY_STATUS_LABELS } from "@/lib/types";
-import { Card, EmptyState, ErrorBanner, Select, Spinner } from "@/components/ui";
+import { Card, EmptyState, ErrorBanner, Pagination, Select, Spinner } from "@/components/ui";
 import { formatDate } from "@/lib/format";
+
+const PAGE_SIZE = 20;
 
 export function WarrantiesPage() {
   const [params, setParams] = useSearchParams();
   const status = (params.get("status") as WarrantyStatus | null) ?? "";
   const expiringWithinDays = params.get("expiringWithinDays") ?? "";
+  const page = Number(params.get("page") ?? "1") || 1;
 
-  const { data: warranties, loading, error } = useFetch(
+  const { data: result, loading, error } = useFetch(
     () =>
-      api.get<Warranty[]>("/warranties", {
+      api.get<Paginated<Warranty>>("/warranties", {
         status: status || undefined,
         expiringWithinDays: expiringWithinDays || undefined,
+        page,
+        pageSize: PAGE_SIZE,
       }),
-    [status, expiringWithinDays],
+    [status, expiringWithinDays, page],
   );
+  const warranties = result?.data;
 
   function updateParam(key: string, value: string) {
     setParams((p) => {
       const next = Object.fromEntries(p);
       if (value) next[key] = value;
       else delete next[key];
+      delete next.page;
       return next;
     });
   }
@@ -102,6 +109,16 @@ export function WarrantiesPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {!loading && result && (
+          <Pagination
+            page={result.page}
+            pageSize={result.pageSize}
+            total={result.total}
+            onPageChange={(p) =>
+              setParams((prev) => ({ ...Object.fromEntries(prev), page: String(p) }))
+            }
+          />
         )}
       </Card>
     </div>
