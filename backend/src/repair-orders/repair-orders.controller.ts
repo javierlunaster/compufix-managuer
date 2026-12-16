@@ -43,7 +43,7 @@ export class RepairOrdersController {
     return this.repairOrdersService.create(dto, actingUser.id);
   }
 
-  // GET /repair-orders?search=C11061&status=RECEIVED&technicianId=3&pendingBalance=true&customerId=7&page=1&pageSize=20
+  // GET /repair-orders?search=C11061&status=RECEIVED&technicianId=3&pendingBalance=true&customerId=7&page=1&pageSize=20&sortBy=&sortDir=
   @Get()
   findAll(
     @CurrentUser() actingUser: AuthenticatedUser,
@@ -54,6 +54,8 @@ export class RepairOrdersController {
     @Query("customerId") customerId?: string,
     @Query("page") page?: string,
     @Query("pageSize") pageSize?: string,
+    @Query("sortBy") sortBy?: string,
+    @Query("sortDir") sortDir?: "asc" | "desc",
   ) {
     return this.repairOrdersService.findAll(
       {
@@ -64,6 +66,8 @@ export class RepairOrdersController {
         customerId: customerId ? Number(customerId) : undefined,
         page: page ? Number(page) : undefined,
         pageSize: pageSize ? Number(pageSize) : undefined,
+        sortBy,
+        sortDir,
       },
       actingUser,
     );

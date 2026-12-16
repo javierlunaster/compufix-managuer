@@ -18,12 +18,40 @@ import { formatCurrency, formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
+// Columnas ordenables de la lista — cada una con la dirección que tiene
+// más sentido al tocarla por primera vez. "daysInShop" por defecto
+// muestra primero el que lleva más días (el que más urge llamar), que en
+// términos de fecha de ingreso es el más antiguo primero — justo lo que
+// se pidió ("organizar por el más antiguo al más reciente").
+type SortColumn =
+  | "orderCode"
+  | "customer"
+  | "device"
+  | "technician"
+  | "entryDate"
+  | "estimatedDeliveryDate"
+  | "daysInShop"
+  | "status";
+
+const DEFAULT_SORT_DIR: Record<SortColumn, "asc" | "desc"> = {
+  orderCode: "asc",
+  customer: "asc",
+  device: "asc",
+  technician: "asc",
+  entryDate: "desc",
+  estimatedDeliveryDate: "asc",
+  daysInShop: "desc",
+  status: "asc",
+};
+
 export function RepairOrdersPage() {
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
   const status = (params.get("status") as RepairStatus | null) ?? "";
   const pendingBalance = params.get("pendingBalance") === "true";
   const page = Number(params.get("page") ?? "1") || 1;
+  const sortBy = (params.get("sortBy") as SortColumn | null) ?? "entryDate";
+  const sortDir = (params.get("sortDir") as "asc" | "desc" | null) ?? DEFAULT_SORT_DIR.entryDate;
 
   const { data: result, loading, error } = useFetch(
     () =>
@@ -33,8 +61,10 @@ export function RepairOrdersPage() {
         pendingBalance: pendingBalance || undefined,
         page,
         pageSize: PAGE_SIZE,
+        sortBy,
+        sortDir,
       }),
-    [search, status, pendingBalance, page],
+    [search, status, pendingBalance, page, sortBy, sortDir],
   );
   const orders = result?.data;
 
@@ -47,6 +77,16 @@ export function RepairOrdersPage() {
       update(next);
       delete next.page;
       return next;
+    });
+  }
+
+  // Tocar un encabezado ordenable: si ya era la columna activa, invierte
+  // la dirección; si es una columna distinta, usa su dirección por
+  // defecto (la que tiene más sentido para esa columna en particular).
+  function handleSort(column: SortColumn) {
+    updateFilter((next) => {
+      next.sortBy = column;
+      next.sortDir = sortBy === column ? (sortDir === "asc" ? "desc" : "asc") : DEFAULT_SORT_DIR[column];
     });
   }
 
@@ -123,14 +163,20 @@ export function RepairOrdersPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-ink-muted">
-                <th className="px-4 py-2">Código</th>
-                <th className="px-4 py-2">Cliente</th>
-                <th className="px-4 py-2">Equipo</th>
-                <th className="px-4 py-2">Técnico</th>
-                <th className="px-4 py-2">Ingreso</th>
-                <th className="px-4 py-2">Entrega estimada</th>
-                <th className="px-4 py-2">Días en taller</th>
-                <th className="px-4 py-2">Estado</th>
+                <SortableTh column="orderCode" label="Código" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableTh column="customer" label="Cliente" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableTh column="device" label="Equipo" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableTh column="technician" label="Técnico" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableTh column="entryDate" label="Ingreso" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableTh
+                  column="estimatedDeliveryDate"
+                  label="Entrega estimada"
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                />
+                <SortableTh column="daysInShop" label="Días en taller" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableTh column="status" label="Estado" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
               </tr>
             </thead>
             <tbody>
@@ -224,5 +270,34 @@ function BalancePill({ totalValue, paidAmount }: { totalValue: string; paidAmoun
     <span className="inline-flex items-center gap-1 rounded-full border border-danger/40 bg-danger/10 px-2.5 py-1 font-mono text-xs text-danger">
       Saldo {formatCurrency(balance)}
     </span>
+  );
+}
+
+/** Encabezado clicable con flecha que indica la columna y dirección activas. */
+function SortableTh({
+  column,
+  label,
+  sortBy,
+  sortDir,
+  onSort,
+}: {
+  column: SortColumn;
+  label: string;
+  sortBy: SortColumn;
+  sortDir: "asc" | "desc";
+  onSort: (column: SortColumn) => void;
+}) {
+  const active = sortBy === column;
+  return (
+    <th className="px-4 py-2">
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={`flex items-center gap-1 hover:text-ink ${active ? "text-ink" : ""}`}
+      >
+        {label}
+        <span className="text-[10px]">{active ? (sortDir === "asc" ? "▲" : "▼") : ""}</span>
+      </button>
+    </th>
   );
 }

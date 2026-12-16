@@ -100,6 +100,47 @@ function withBalance<
   return { ...order, balance, quotations };
 }
 
+/**
+ * Encabezados ordenables de la lista de Reparaciones (sección "Días en
+ * taller" pedida después de las mejoras de prioridad Baja). "daysInShop"
+ * no es un campo propio — se calcula en el frontend a partir de
+ * entryDate (ver RepairOrdersPage.daysInShop) — así que ordenar por "más
+ * días" es lo mismo que ordenar por la fecha de ingreso más antigua: se
+ * invierte la dirección pedida en vez de necesitar una columna aparte.
+ */
+function buildOrderBy(
+  sortBy: string | undefined,
+  sortDir: "asc" | "desc" | undefined,
+): Prisma.RepairOrderOrderByWithRelationInput {
+  if (!sortBy) {
+    return { entryDate: "desc" };
+  }
+  const dir = sortDir ?? "desc";
+  switch (sortBy) {
+    case "orderCode":
+      // orderCode es siempre "C" + id (ver create() más abajo) — ordenar
+      // por el id numérico da el mismo resultado que un orden "numérico"
+      // del código, sin el problema de ordenar el texto tal cual (donde
+      // "C81" queda después de "C132" porque '8' > '1' como carácter).
+      return { id: dir };
+    case "customer":
+      return { customer: { fullName: dir } };
+    case "device":
+      return { device: { model: dir } };
+    case "technician":
+      return { technician: { fullName: dir } };
+    case "estimatedDeliveryDate":
+      return { estimatedDeliveryDate: dir };
+    case "status":
+      return { status: dir };
+    case "daysInShop":
+      return { entryDate: dir === "desc" ? "asc" : "desc" };
+    case "entryDate":
+    default:
+      return { entryDate: dir };
+  }
+}
+
 @Injectable()
 export class RepairOrdersService {
   constructor(
@@ -261,6 +302,8 @@ export class RepairOrdersService {
       customerId?: number;
       page?: number;
       pageSize?: number;
+      sortBy?: string;
+      sortDir?: "asc" | "desc";
     },
     actingUser: AuthenticatedUser,
   ) {
@@ -321,12 +364,14 @@ export class RepairOrdersService {
       return { ...rest, readyForPickupSince: statusHistory[0]?.changedAt ?? null };
     }
 
+    const orderBy = buildOrderBy(params.sortBy, params.sortDir);
+
     if (!params.pendingBalance) {
       const [rows, total] = await Promise.all([
         this.prisma.repairOrder.findMany({
           where,
           include,
-          orderBy: { entryDate: "desc" },
+          orderBy,
           skip: (page - 1) * pageSize,
           take: pageSize,
         }),
@@ -340,11 +385,12 @@ export class RepairOrdersService {
     // tipado (solo vía SQL crudo) — como el taller maneja a lo sumo unos
     // pocos cientos de órdenes activas a la vez, es más simple traer todas
     // las que matchean el resto de los filtros y filtrar/paginar por saldo
-    // en memoria.
+    // en memoria. El orden pedido (orderBy) se mantiene: filter() conserva
+    // el orden de entrada, así que ordenar antes de filtrar es suficiente.
     const allMatching = await this.prisma.repairOrder.findMany({
       where,
       include,
-      orderBy: { entryDate: "desc" },
+      orderBy,
     });
     const withPendingBalance = allMatching.filter((o) =>
       o.totalValue.minus(o.paidAmount).greaterThan(0),
