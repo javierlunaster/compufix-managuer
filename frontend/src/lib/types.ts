@@ -877,7 +877,7 @@ export type DashboardSummary = {
   ventasDelDia: number;
   ingresosDelMes: number;
   gastosDelMes: number;
-  gananciaEstimada: number;
+  flujoCajaDelMes: number;
   repuestosStockBajo: number;
   garantiasPorVencer: number;
   reparacionesPorTecnico: { technician: string; count: number }[];

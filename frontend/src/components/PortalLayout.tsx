@@ -1,11 +1,18 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { usePortalAuth } from "@/lib/portalAuth";
-import { BRAND } from "@/lib/branding";
+import { BRAND, WHATSAPP_URL } from "@/lib/branding";
 
 export function PortalProtectedLayout({ children }: { children: ReactNode }) {
   const { customer, loading, logout } = usePortalAuth();
   const navigate = useNavigate();
+
+  // Antes la pestaña decía "Panel de gestión" (el título genérico de
+  // index.html, pensado para el panel del personal) también aquí en el
+  // portal del cliente — confuso para quien no trabaja en el taller.
+  useEffect(() => {
+    document.title = `Portal de clientes — ${BRAND.name}`;
+  }, []);
 
   if (loading) {
     return <div className="flex h-screen items-center justify-center bg-bg" />;
@@ -38,6 +45,14 @@ export function PortalProtectedLayout({ children }: { children: ReactNode }) {
           </nav>
         </div>
         <div className="flex items-center gap-3 text-sm">
+          <a
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded border border-border px-3 py-1.5 text-success hover:bg-surface-raised"
+          >
+            Escribir al taller
+          </a>
           <span className="text-ink-muted">{customer.fullName}</span>
           <button onClick={handleLogout} className="text-ink-muted underline decoration-dotted hover:text-accent">
             Salir

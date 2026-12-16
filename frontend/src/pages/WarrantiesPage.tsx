@@ -3,13 +3,14 @@ import { api } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { Paginated, Warranty, WarrantyStatus } from "@/lib/types";
 import { WARRANTY_STATUS_LABELS } from "@/lib/types";
-import { Card, EmptyState, ErrorBanner, Pagination, Select, Spinner } from "@/components/ui";
+import { Card, EmptyState, ErrorBanner, Input, Pagination, Select, Spinner } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
 export function WarrantiesPage() {
   const [params, setParams] = useSearchParams();
+  const search = params.get("search") ?? "";
   const status = (params.get("status") as WarrantyStatus | null) ?? "";
   const expiringWithinDays = params.get("expiringWithinDays") ?? "";
   const page = Number(params.get("page") ?? "1") || 1;
@@ -17,12 +18,13 @@ export function WarrantiesPage() {
   const { data: result, loading, error } = useFetch(
     () =>
       api.get<Paginated<Warranty>>("/warranties", {
+        search: search || undefined,
         status: status || undefined,
         expiringWithinDays: expiringWithinDays || undefined,
         page,
         pageSize: PAGE_SIZE,
       }),
-    [status, expiringWithinDays, page],
+    [search, status, expiringWithinDays, page],
   );
   const warranties = result?.data;
 
@@ -46,6 +48,12 @@ export function WarrantiesPage() {
       </div>
 
       <div className="mb-4 flex flex-wrap gap-3">
+        <Input
+          value={search}
+          onChange={(e) => updateParam("search", e.target.value)}
+          placeholder="Código de orden o cliente…"
+          className="max-w-sm"
+        />
         <Select value={status} onChange={(e) => updateParam("status", e.target.value)} className="max-w-xs">
           <option value="">Todos los estados</option>
           {Object.entries(WARRANTY_STATUS_LABELS).map(([value, label]) => (

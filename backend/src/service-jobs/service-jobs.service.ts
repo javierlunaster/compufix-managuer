@@ -117,6 +117,30 @@ export class ServiceJobsService {
     return serviceJob;
   }
 
+  /**
+   * Números de cuenta de cobro que no existen en absoluto (ni siquiera
+   * como un registro eliminado) entre el 1 y el mayor accountNumber
+   * usado — ej. la cuenta 0001 en papel que nunca se cargó al sistema.
+   * Deliberadamente NO cuenta como hueco un accountNumber de un registro
+   * INACTIVE (eliminado): ese número está reservado a propósito y nunca
+   * se reutiliza (ver remove()), así que no es un error de numeración.
+   */
+  async findNumberingGaps(): Promise<number[]> {
+    const rows = await this.prisma.serviceJob.findMany({
+      select: { accountNumber: true },
+      orderBy: { accountNumber: "asc" },
+    });
+    if (rows.length === 0) return [];
+
+    const used = new Set(rows.map((r) => r.accountNumber));
+    const max = rows[rows.length - 1].accountNumber;
+    const gaps: number[] = [];
+    for (let n = 1; n <= max; n++) {
+      if (!used.has(n)) gaps.push(n);
+    }
+    return gaps;
+  }
+
   async findAll(params: {
     technicianId?: number;
     clientPaymentStatus?: PaymentStatus;

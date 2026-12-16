@@ -1,0 +1,47 @@
+name: CI
+
+# Corre en cada push y cada pull request, a cualquier rama — antes no había
+# ninguna comprobación automática al subir cambios, así que un error de
+# tipos o una prueba rota solo se notaba si alguien corría todo a mano.
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # Genera el cliente de Prisma antes de compilar — sin esto, tsc no
+      # encuentra los tipos de @prisma/client y falla con errores que no
+      # tienen nada que ver con el código real.
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      # El build real (no solo tsc) atrapa errores que el chequeo de tipos
+      # solo no ve, como un import roto a un archivo que no existe.
+      - run: npm run build

@@ -104,6 +104,7 @@ export class PaymentsService {
         amount: dto.amount,
         paymentMethod: dto.method,
         paymentId: created.id,
+        repairOrderId: dto.repairOrderId,
         userId: actingUserId,
         description: dto.repairOrderId
           ? `Abono a orden ${orderCode}`

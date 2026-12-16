@@ -13,12 +13,13 @@ export class WarrantiesController {
     private repairOrdersService: RepairOrdersService,
   ) {}
 
-  // GET /warranties?status=ACTIVE&expiringWithinDays=30&page=&pageSize=
+  // GET /warranties?status=ACTIVE&expiringWithinDays=30&search=&page=&pageSize=
   @Get()
   findAll(
     @CurrentUser() actingUser: AuthenticatedUser,
     @Query("status") status?: WarrantyStatus,
     @Query("expiringWithinDays") expiringWithinDays?: string,
+    @Query("search") search?: string,
     @Query("page") page?: string,
     @Query("pageSize") pageSize?: string,
   ) {
@@ -26,6 +27,7 @@ export class WarrantiesController {
       {
         status,
         expiringWithinDays: expiringWithinDays ? Number(expiringWithinDays) : undefined,
+        search,
         page: page ? Number(page) : undefined,
         pageSize: pageSize ? Number(pageSize) : undefined,
       },

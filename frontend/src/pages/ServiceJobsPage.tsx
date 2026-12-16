@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import type { ServiceJobListItem } from "@/lib/types";
 import { PAYMENT_STATUS_LABELS } from "@/lib/types";
-import { Button, Card, EmptyState, ErrorBanner, Spinner } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorBanner, Select, Spinner } from "@/components/ui";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ServiceJobForm } from "@/components/ServiceJobForm";
 
@@ -18,11 +18,36 @@ import { ServiceJobForm } from "@/components/ServiceJobForm";
 export function ServiceJobsPage() {
   const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const clientPaymentStatus = params.get("clientPaymentStatus") ?? "";
+  const technicianPaymentStatus = params.get("technicianPaymentStatus") ?? "";
+
   const {
     data: jobs,
     loading,
     error,
-  } = useFetch(() => api.get<ServiceJobListItem[]>("/service-jobs"), []);
+  } = useFetch(
+    () =>
+      api.get<ServiceJobListItem[]>("/service-jobs", {
+        clientPaymentStatus: clientPaymentStatus || undefined,
+        technicianPaymentStatus: technicianPaymentStatus || undefined,
+      }),
+    [clientPaymentStatus, technicianPaymentStatus],
+  );
+
+  // Aviso de huecos en la numeración (ej. la cuenta de cobro 0001 en papel
+  // que nunca se cargó al sistema) — ayuda a detectarlos a tiempo para
+  // contabilidad, sin tener que revisar la lista número por número.
+  const { data: numberingGaps } = useFetch(() => api.get<number[]>("/service-jobs/numbering-gaps"), []);
+
+  function updateParam(key: string, value: string) {
+    setParams((p) => {
+      const next = Object.fromEntries(p);
+      if (value) next[key] = value;
+      else delete next[key];
+      return next;
+    });
+  }
 
   return (
     <div className="max-w-4xl">
@@ -37,6 +62,35 @@ export function ServiceJobsPage() {
           {showForm ? "Cancelar" : "+ Nuevo servicio externo"}
         </Button>
       </div>
+
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Select
+          value={clientPaymentStatus}
+          onChange={(e) => updateParam("clientPaymentStatus", e.target.value)}
+          className="max-w-xs"
+        >
+          <option value="">Cobro al cliente: todos</option>
+          <option value="PENDING">Cobro al cliente: pendiente</option>
+          <option value="PAID">Cobro al cliente: pagado</option>
+        </Select>
+        <Select
+          value={technicianPaymentStatus}
+          onChange={(e) => updateParam("technicianPaymentStatus", e.target.value)}
+          className="max-w-xs"
+        >
+          <option value="">Pago al técnico: todos</option>
+          <option value="PENDING">Pago al técnico: pendiente</option>
+          <option value="PAID">Pago al técnico: pagado</option>
+        </Select>
+      </div>
+
+      {numberingGaps && numberingGaps.length > 0 && (
+        <div className="mb-4 rounded border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
+          Numeración con huecos: falta{numberingGaps.length === 1 ? "" : "n"} la cuenta de cobro N°{" "}
+          {numberingGaps.map((n) => String(n).padStart(4, "0")).join(", ")}. Puede que ese número se
+          haya usado en papel sin cargarse al sistema.
+        </div>
+      )}
 
       {showForm && (
         <div className="mb-4">

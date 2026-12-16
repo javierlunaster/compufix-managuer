@@ -241,6 +241,10 @@ export class CashService {
       amount: number;
       paymentId?: number;
       saleId?: number;
+      // Orden de reparación a la que pertenece el abono, si aplica — sin
+      // esto, la columna "Reparación" de Caja quedaba vacía aunque la
+      // descripción del movimiento ya dijera "Abono a orden C123".
+      repairOrderId?: number;
       userId: number;
       description?: string;
       paymentMethod?: PaymentMethod | null;
@@ -259,6 +263,7 @@ export class CashService {
         amount: params.amount,
         paymentId: params.paymentId,
         saleId: params.saleId,
+        repairOrderId: params.repairOrderId,
         description: params.description,
         paymentMethod: params.paymentMethod ?? PaymentMethod.CASH,
         userId: params.userId,

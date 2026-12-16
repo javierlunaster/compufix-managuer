@@ -130,7 +130,10 @@ export class DashboardService {
       // facturando, sino porque no quedó registrado en CashMovement.
       ingresosDelMes,
       gastosDelMes,
-      gananciaEstimada: ingresosDelMes - gastosDelMes,
+      // Antes "gananciaEstimada" — es lo que entró a caja menos lo que
+      // salió, no la ganancia real (no descuenta costo de repuestos ni
+      // márgenes): renombrado para no confundir al dueño del taller.
+      flujoCajaDelMes: ingresosDelMes - gastosDelMes,
       repuestosStockBajo: lowStockProducts.length,
       garantiasPorVencer: warrantiesExpiring30d.total,
       reparacionesPorTecnico,

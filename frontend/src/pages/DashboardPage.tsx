@@ -135,9 +135,9 @@ export function DashboardPage() {
         <Kpi label="Ingresos del mes" value={formatCurrency(summary.ingresosDelMes)} tone="success" />
         <Kpi label="Gastos del mes" value={formatCurrency(summary.gastosDelMes)} tone="danger" />
         <Kpi
-          label="Ganancia estimada"
-          value={formatCurrency(summary.gananciaEstimada)}
-          tone={summary.gananciaEstimada >= 0 ? "success" : "danger"}
+          label="Flujo de caja del mes"
+          value={formatCurrency(summary.flujoCajaDelMes)}
+          tone={summary.flujoCajaDelMes >= 0 ? "success" : "danger"}
         />
       </div>
 

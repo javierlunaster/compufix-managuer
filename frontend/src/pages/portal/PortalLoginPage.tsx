@@ -20,6 +20,10 @@ export function PortalLoginPage() {
     }
   }, []);
 
+  useEffect(() => {
+    document.title = `Portal de clientes — ${BRAND.name}`;
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);

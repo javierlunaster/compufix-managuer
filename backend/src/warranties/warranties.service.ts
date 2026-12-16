@@ -9,6 +9,7 @@ import { CreateWarrantyDto } from "./dto/create-warranty.dto";
 import { UpdateWarrantyDto } from "./dto/update-warranty.dto";
 import { ClaimWarrantyDto } from "./dto/claim-warranty.dto";
 import { effectiveWarrantyStatus } from "../common/utils/warranty-status.util";
+import { normalizeName } from "../common/utils/normalize-name.util";
 
 @Injectable()
 export class WarrantiesService implements OnApplicationBootstrap {
@@ -108,7 +109,13 @@ export class WarrantiesService implements OnApplicationBootstrap {
    * alimentará ya puede existir y probarse desde ya.
    */
   async findAll(
-    params: { status?: WarrantyStatus; expiringWithinDays?: number; page?: number; pageSize?: number },
+    params: {
+      status?: WarrantyStatus;
+      expiringWithinDays?: number;
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    },
     actingUser?: AuthenticatedUser,
   ) {
     const where: Prisma.WarrantyWhereInput = {};
@@ -133,11 +140,27 @@ export class WarrantiesService implements OnApplicationBootstrap {
       where.status = WarrantyStatus.ACTIVE;
       where.warrantyEndDate = { lte: limit, gte: now };
     }
+    // Se arma aparte (no directo en where.repairOrder) porque dos criterios
+    // distintos pueden necesitar filtrar por repairOrder a la vez: el
+    // técnico restringido a lo suyo, y la búsqueda por código de orden o
+    // cliente — los dos tienen que combinarse en el mismo objeto, no
+    // pisarse el uno al otro.
+    const repairOrderWhere: Prisma.RepairOrderWhereInput = {};
     // Sin actingUser (ej. la llamada interna del Dashboard) no se filtra —
     // solo se restringe cuando el propio endpoint de Garantías identifica
     // a un Técnico consultando directamente.
     if (actingUser?.roleName === "Técnico") {
-      where.repairOrder = { technicianId: actingUser.id };
+      repairOrderWhere.technicianId = actingUser.id;
+    }
+    if (params.search) {
+      const normalizedTerm = normalizeName(params.search);
+      repairOrderWhere.OR = [
+        { orderCode: { contains: params.search, mode: "insensitive" } },
+        { customer: { normalizedName: { contains: normalizedTerm } } },
+      ];
+    }
+    if (Object.keys(repairOrderWhere).length > 0) {
+      where.repairOrder = repairOrderWhere;
     }
 
     const page = params.page && params.page > 0 ? params.page : 1;

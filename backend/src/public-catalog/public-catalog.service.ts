@@ -51,16 +51,40 @@ export class PublicCatalogService {
     const page = params.page && params.page > 0 ? params.page : 1;
     const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 24;
 
-    const [data, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        select: PUBLIC_PRODUCT_SELECT,
-        orderBy: { description: "asc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-      this.prisma.product.count({ where }),
-    ]);
+    const total = await this.prisma.product.count({ where });
+
+    // Disponibles primero, alfabético dentro de cada grupo — Prisma no
+    // deja ordenar por una expresión derivada (stock > 0) directo en
+    // `findMany`, así que se arma con SQL: primero los ids ya en el orden
+    // y la página correctos, y después se trae el detalle completo con el
+    // SELECT seguro de siempre, conservando ESE orden (un `findMany` con
+    // `id IN (...)` no respeta el orden de la lista de ids que se le pasa).
+    const conditions: Prisma.Sql[] = [Prisma.sql`"status" = 'ACTIVE'`];
+    if (params.categoryId) {
+      conditions.push(Prisma.sql`"categoryId" = ${params.categoryId}`);
+    }
+    if (params.brandId) {
+      conditions.push(Prisma.sql`"brandId" = ${params.brandId}`);
+    }
+    if (params.search) {
+      const term = `%${params.search}%`;
+      conditions.push(Prisma.sql`("description" ILIKE ${term} OR "sku" ILIKE ${term})`);
+    }
+
+    const idRows = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT id FROM products
+      WHERE ${Prisma.join(conditions, " AND ")}
+      ORDER BY (stock > 0) DESC, description ASC
+      OFFSET ${(page - 1) * pageSize} LIMIT ${pageSize}
+    `;
+    const ids = idRows.map((r) => r.id);
+
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: PUBLIC_PRODUCT_SELECT,
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const data = ids.map((id) => byId.get(id)).filter((r): r is (typeof rows)[number] => r !== undefined);
 
     return { data: data.map(toPublicProduct), total, page, pageSize };
   }

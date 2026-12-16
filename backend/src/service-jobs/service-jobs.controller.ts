@@ -33,6 +33,13 @@ export class ServiceJobsController {
     });
   }
 
+  // Antes de ":id" por la misma razón que en ScrapBoardsController: si no,
+  // "numbering-gaps" se interpretaría como un id y ParseIntPipe lo rechaza.
+  @Get("numbering-gaps")
+  findNumberingGaps() {
+    return this.serviceJobsService.findNumberingGaps();
+  }
+
   @Get(":id")
   findOne(@Param("id", ParseIntPipe) id: number) {
     return this.serviceJobsService.findOne(id);
