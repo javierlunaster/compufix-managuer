@@ -102,11 +102,10 @@ function withBalance<
 
 /**
  * Encabezados ordenables de la lista de Reparaciones (sección "Días en
- * taller" pedida después de las mejoras de prioridad Baja). "daysInShop"
- * no es un campo propio — se calcula en el frontend a partir de
- * entryDate (ver RepairOrdersPage.daysInShop) — así que ordenar por "más
- * días" es lo mismo que ordenar por la fecha de ingreso más antigua: se
- * invierte la dirección pedida en vez de necesitar una columna aparte.
+ * taller" pedida después de las mejoras de prioridad Baja). No incluye
+ * "daysInShop" a propósito: esa columna necesita un comparador aparte
+ * (ver sortByDaysInShop), no se puede expresar como un simple orderBy de
+ * Prisma — se explica ahí mismo por qué.
  */
 function buildOrderBy(
   sortBy: string | undefined,
@@ -133,12 +132,41 @@ function buildOrderBy(
       return { estimatedDeliveryDate: dir };
     case "status":
       return { status: dir };
-    case "daysInShop":
-      return { entryDate: dir === "desc" ? "asc" : "desc" };
     case "entryDate":
     default:
       return { entryDate: dir };
   }
+}
+
+// Mismo criterio que RepairOrdersPage.daysInShop en el frontend: un
+// equipo ya entregado o cancelado deja de "estar en el taller".
+const NOT_IN_SHOP: RepairStatus[] = [RepairStatus.DELIVERED, RepairStatus.CANCELLED];
+
+/**
+ * "Días en taller" no es una columna propia — se calcula a partir de
+ * entryDate (más antiguo = más días) — así que ordenar por ahí no es un
+ * simple orderBy de Prisma por dos razones: (1) hay que invertir la
+ * dirección (más días primero = fecha MÁS antigua primero), y (2) una
+ * orden ya entregada o cancelada no debería aparecer "primero" solo
+ * porque ingresó hace mucho — ya no está esperando en el taller, así que
+ * siempre se manda al final sin importar qué tan vieja sea su fecha de
+ * ingreso (antes de este cambio, una entrega antigua sí se colaba
+ * primero, que es justo lo que se reportó como "no muestra primero los
+ * que llevan más tiempo en el taller").
+ */
+function sortByDaysInShop<T extends { status: RepairStatus; entryDate: Date }>(
+  rows: T[],
+  dir: "asc" | "desc" | undefined,
+): T[] {
+  const sorted = [...rows];
+  sorted.sort((a, b) => {
+    const aOut = NOT_IN_SHOP.includes(a.status);
+    const bOut = NOT_IN_SHOP.includes(b.status);
+    if (aOut !== bOut) return aOut ? 1 : -1;
+    const diff = a.entryDate.getTime() - b.entryDate.getTime();
+    return dir === "asc" ? -diff : diff;
+  });
+  return sorted;
 }
 
 @Injectable()
@@ -365,8 +393,9 @@ export class RepairOrdersService {
     }
 
     const orderBy = buildOrderBy(params.sortBy, params.sortDir);
+    const sortByDays = params.sortBy === "daysInShop";
 
-    if (!params.pendingBalance) {
+    if (!params.pendingBalance && !sortByDays) {
       const [rows, total] = await Promise.all([
         this.prisma.repairOrder.findMany({
           where,
@@ -378,6 +407,19 @@ export class RepairOrdersService {
         this.prisma.repairOrder.count({ where }),
       ]);
       return { data: rows.map(mapListItem), total, page, pageSize };
+    }
+
+    // "Días en taller" no se puede paginar en la base de datos: hay que
+    // traer todas las filas que matchean, ordenarlas en memoria con
+    // sortByDaysInShop (que manda las entregadas/canceladas al final sin
+    // importar su entryDate) y recién ahí recortar la página pedida.
+    if (sortByDays && !params.pendingBalance) {
+      const allMatching = await this.prisma.repairOrder.findMany({ where, include });
+      const sorted = sortByDaysInShop(allMatching, params.sortDir);
+      const total = sorted.length;
+      const start = (page - 1) * pageSize;
+      const data = sorted.slice(start, start + pageSize).map(mapListItem);
+      return { data, total, page, pageSize };
     }
 
     // El saldo (totalValue - paidAmount) es una comparación entre dos
@@ -392,9 +434,12 @@ export class RepairOrdersService {
       include,
       orderBy,
     });
-    const withPendingBalance = allMatching.filter((o) =>
+    let withPendingBalance = allMatching.filter((o) =>
       o.totalValue.minus(o.paidAmount).greaterThan(0),
     );
+    if (sortByDays) {
+      withPendingBalance = sortByDaysInShop(withPendingBalance, params.sortDir);
+    }
     const total = withPendingBalance.length;
     const start = (page - 1) * pageSize;
     const data = withPendingBalance.slice(start, start + pageSize).map(mapListItem);
