@@ -200,6 +200,19 @@ export class DocumentsService {
         ...order.logs.map((l) => [formatDate(l.date), [l.procedure, l.result].filter(Boolean).join(" -- ")]),
       ].sort((a, b) => a[0].localeCompare(b[0]));
       pdf.table(["Fecha", "Procedimiento"], rows, [100, 400]);
+
+      // Las fotos que se adjuntan a cada entrada de la bitácora (pestaña
+      // Bitácora, al documentar un procedimiento) nunca se estaban
+      // imprimiendo aquí — la tabla de arriba solo lleva texto. Se
+      // imprimen después de la tabla, en el mismo orden cronológico de la
+      // bitácora, cada una con su propia fecha/procedimiento como
+      // referencia — mismo criterio que ya usa cada diagnóstico más
+      // arriba para sus propias fotos.
+      for (const l of order.logs) {
+        if (l.photos.length === 0) continue;
+        pdf.paragraph(`Fotos — ${formatDate(l.date)}: ${[l.procedure, l.result].filter(Boolean).join(" -- ")}`);
+        pdf.photoGrid(await this.buildPhotoGridEntries(l.photos));
+      }
     }
 
     if (order.partsUsed.length > 0) {
