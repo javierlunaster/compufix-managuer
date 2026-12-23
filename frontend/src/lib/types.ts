@@ -716,11 +716,14 @@ export type Supplier = {
 
 export type SaleItem = {
   id: number;
+  productId: number | null;
+  description?: string | null;
   quantity: number;
+  unitCost?: string | null;
   unitPrice: string;
   discount: string;
   subtotal: string;
-  product: { id: number; sku: string; description: string };
+  product: { id: number; sku: string; description: string } | null;
 };
 
 export type Sale = {

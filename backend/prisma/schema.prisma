@@ -537,15 +537,23 @@ model Sale {
 }
 
 model SaleItem {
-  id        Int     @id @default(autoincrement())
-  saleId    Int
-  sale      Sale    @relation(fields: [saleId], references: [id])
-  productId Int
-  product   Product @relation(fields: [productId], references: [id])
-  quantity  Int
-  unitPrice Decimal @db.Decimal(12, 2)
-  discount  Decimal @default(0) @db.Decimal(12, 2)
-  subtotal  Decimal @db.Decimal(12, 2)
+  id     Int  @id @default(autoincrement())
+  saleId Int
+  sale   Sale @relation(fields: [saleId], references: [id])
+  // Null = ítem ad-hoc: una compra puntual revendida en esta venta, sin
+  // pasar por el catálogo ni el stock — mismo criterio que
+  // RepairPart.productId (ver ese modelo). `description` lleva la
+  // etiqueta y `unitCost` el costo en ese caso; ningún ítem de catálogo
+  // guarda costo hoy (SaleItem nunca lo trackeó), así que unitCost queda
+  // null para esos y el margen de una venta normal sigue sin reportarse.
+  productId   Int?
+  product     Product? @relation(fields: [productId], references: [id])
+  description String? // solo se usa (y se exige) cuando productId es null
+  quantity    Int
+  unitCost    Decimal? @db.Decimal(12, 2) // solo poblado en el ítem ad-hoc
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  discount    Decimal  @default(0) @db.Decimal(12, 2)
+  subtotal    Decimal  @db.Decimal(12, 2)
 
   @@map("sale_items")
 }

@@ -23,10 +23,13 @@ import { formatCurrency, formatDateTime } from "@/lib/format";
 
 type DraftItem = {
   key: string;
-  productId: number;
+  // null = ítem ad-hoc: una compra puntual revendida en esta venta, sin
+  // pasar por el catálogo ni el stock (ver addAdHocItem más abajo).
+  productId: number | null;
   description: string;
   quantity: number;
   unitPrice: number;
+  unitCost?: number; // solo poblado para un ítem ad-hoc
 };
 
 export function SalesPage() {
@@ -65,6 +68,10 @@ export function SalesPage() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerResults, setCustomerResults] = useState<Customer[]>([]);
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [showAdHoc, setShowAdHoc] = useState(false);
+  const [adHocDescription, setAdHocDescription] = useState("");
+  const [adHocCost, setAdHocCost] = useState("");
+  const [adHocPrice, setAdHocPrice] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [amountPaidInput, setAmountPaidInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -101,6 +108,26 @@ export function SalesPage() {
     setItems((prev) => prev.filter((i) => i.key !== key));
   }
 
+  function addAdHocItem() {
+    if (!adHocDescription.trim() || !adHocCost) return;
+    const cost = Number(adHocCost);
+    setItems((prev) => [
+      ...prev,
+      {
+        key: crypto.randomUUID(),
+        productId: null,
+        description: adHocDescription.trim(),
+        quantity: 1,
+        unitPrice: adHocPrice ? Number(adHocPrice) : cost,
+        unitCost: cost,
+      },
+    ]);
+    setAdHocDescription("");
+    setAdHocCost("");
+    setAdHocPrice("");
+    setShowAdHoc(false);
+  }
+
   const total = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   // Campo vacío = se paga todo (el caso normal, venta de mostrador de
   // contado) — solo si el cajero escribe un monto menor queda saldo
@@ -123,7 +150,16 @@ export function SalesPage() {
     try {
       await api.post("/sales", {
         customerId: customer?.id,
-        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.unitPrice })),
+        items: items.map((i) =>
+          i.productId
+            ? { productId: i.productId, quantity: i.quantity, unitPrice: i.unitPrice }
+            : {
+                description: i.description,
+                quantity: i.quantity,
+                unitPrice: i.unitPrice,
+                unitCost: i.unitCost,
+              },
+        ),
         paymentMethod,
         amountPaid,
       });
@@ -201,6 +237,49 @@ export function SalesPage() {
             <ProductSearch onSelect={addItem} />
           </Field>
 
+          <div className="space-y-2">
+            <button
+              type="button"
+              className="text-xs text-accent hover:underline"
+              onClick={() => setShowAdHoc((v) => !v)}
+            >
+              {showAdHoc ? "Cancelar" : "+ Compra puntual (ad-hoc, sin inventario)"}
+            </button>
+            {showAdHoc && (
+              <div className="grid grid-cols-1 gap-2 rounded border border-border p-3 sm:grid-cols-3">
+                <Field label="Descripción">
+                  <Input
+                    value={adHocDescription}
+                    onChange={(e) => setAdHocDescription(e.target.value)}
+                    placeholder="ej. Mouse inalámbrico traído para el cliente"
+                  />
+                </Field>
+                <Field label="Costo">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={adHocCost}
+                    onChange={(e) => setAdHocCost(e.target.value)}
+                  />
+                </Field>
+                <Field label="Precio de venta (opcional)">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={adHocPrice}
+                    onChange={(e) => setAdHocPrice(e.target.value)}
+                    placeholder="= costo si lo dejas vacío"
+                  />
+                </Field>
+                <div className="sm:col-span-3">
+                  <Button type="button" variant="secondary" onClick={addAdHocItem}>
+                    Agregar al carrito
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {items.length > 0 && (
             <table className="w-full text-sm">
               <thead>
@@ -215,7 +294,14 @@ export function SalesPage() {
               <tbody>
                 {items.map((item) => (
                   <tr key={item.key} className="border-b border-border/50">
-                    <td className="py-2 pr-2 text-ink">{item.description}</td>
+                    <td className="py-2 pr-2 text-ink">
+                      {item.description}
+                      {!item.productId && (
+                        <span className="ml-2 rounded bg-warning/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-warning">
+                          Ad-hoc
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2 pr-2">
                       <Input
                         type="number"

@@ -785,11 +785,11 @@ export class DocumentsService {
     pdf.table(
       ["Producto", "Cant.", "Precio unit.", "Subtotal", "Garantía"],
       sale.items.map((item) => [
-        item.product.description,
+        item.product?.description ?? item.description ?? "Artículo",
         String(item.quantity),
         formatCurrency(item.unitPrice),
         formatCurrency(item.subtotal),
-        this.warrantyLabel(item.product.warrantyMonths, sale.date),
+        this.warrantyLabel(item.product?.warrantyMonths, sale.date),
       ]),
       [140, 40, 80, 80, 150],
     );

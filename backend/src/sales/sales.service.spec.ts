@@ -85,6 +85,30 @@ describe("SalesService.cancel", () => {
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: "CANCEL" }));
   });
 
+  it("no revierte inventario para un ítem ad-hoc (sin productId)", async () => {
+    const sale = {
+      id: 11,
+      status: "ACTIVE",
+      items: [
+        { productId: 1, quantity: 2 },
+        { productId: null, quantity: 1 }, // ítem ad-hoc, nunca tocó stock
+      ],
+      payments: [],
+    };
+    prisma.sale.findUnique
+      .mockResolvedValueOnce(sale)
+      .mockResolvedValueOnce({ ...sale, status: "INACTIVE" });
+
+    await service.cancel(11, 99);
+
+    // Solo el ítem de catálogo genera una reversión de inventario.
+    expect(movements.applyMovement).toHaveBeenCalledTimes(1);
+    expect(movements.applyMovement).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ productId: 1, quantity: 2, saleId: 11 }),
+    );
+  });
+
   it("rechaza anular una venta que no existe", async () => {
     prisma.sale.findUnique.mockResolvedValueOnce(null);
     await expect(service.cancel(999, 99)).rejects.toThrow(NotFoundException);

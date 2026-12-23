@@ -34,23 +34,48 @@ export class SalesService {
     }
 
     const resolvedItems: {
-      productId: number;
+      productId?: number;
+      description?: string;
       quantity: number;
       unitPrice: number;
+      unitCost?: number;
       discount: number;
     }[] = [];
 
     for (const item of dto.items) {
-      const product = await this.prisma.product.findUnique({
-        where: { id: item.productId },
-      });
-      if (!product) {
-        throw new NotFoundException(`Producto ${item.productId} no encontrado`);
+      if (item.productId) {
+        const product = await this.prisma.product.findUnique({
+          where: { id: item.productId },
+        });
+        if (!product) {
+          throw new NotFoundException(`Producto ${item.productId} no encontrado`);
+        }
+        resolvedItems.push({
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice ?? Number(product.salePrice),
+          discount: item.discount ?? 0,
+        });
+        continue;
+      }
+
+      // Ítem ad-hoc: una compra puntual revendida en esta venta, sin
+      // pasar por el catálogo ni el stock — mismo criterio que
+      // RepairPartsService.createAdHoc(). No hay Product del que tomar
+      // precio/costo por defecto, así que ambos deben venir del DTO.
+      if (!item.description?.trim()) {
+        throw new BadRequestException(
+          "Indica un producto del catálogo o una descripción para el ítem",
+        );
+      }
+      if (item.unitCost === undefined) {
+        throw new BadRequestException("Indica el costo del ítem");
       }
       resolvedItems.push({
-        productId: item.productId,
+        description: item.description.trim(),
         quantity: item.quantity,
-        unitPrice: item.unitPrice ?? Number(product.salePrice),
+        unitPrice: item.unitPrice ?? item.unitCost,
+        unitCost: item.unitCost,
         discount: item.discount ?? 0,
       });
     }
@@ -96,21 +121,27 @@ export class SalesService {
           data: {
             saleId: created.id,
             productId: item.productId,
+            description: item.description,
             quantity: item.quantity,
+            unitCost: item.unitCost,
             unitPrice: item.unitPrice,
             discount: item.discount,
             subtotal: (item.unitPrice - item.discount) * item.quantity,
           },
         });
 
-        await this.movements.applyMovement(tx, {
-          productId: item.productId,
-          type: InventoryMovementType.SALE,
-          quantity: -item.quantity, // sale del inventario
-          saleId: created.id,
-          userId: actingUserId,
-          notes: "Venta de mostrador",
-        });
+        // Un ítem ad-hoc (productId vacío) nunca tocó inventario — no hay
+        // Product del que descontar.
+        if (item.productId) {
+          await this.movements.applyMovement(tx, {
+            productId: item.productId,
+            type: InventoryMovementType.SALE,
+            quantity: -item.quantity, // sale del inventario
+            saleId: created.id,
+            userId: actingUserId,
+            notes: "Venta de mostrador",
+          });
+        }
       }
 
       // El ingreso de caja es por lo que de verdad entra ahora
@@ -235,6 +266,9 @@ export class SalesService {
 
     await this.prisma.$transaction(async (tx) => {
       for (const item of sale.items) {
+        // Un ítem ad-hoc (productId vacío) nunca tocó inventario al
+        // crearse, así que tampoco hay nada que revertir acá.
+        if (!item.productId) continue;
         await this.movements.applyMovement(tx, {
           productId: item.productId,
           type: InventoryMovementType.SALE,
