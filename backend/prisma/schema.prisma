@@ -979,11 +979,16 @@ model RepairPart {
   id            Int         @id @default(autoincrement())
   repairOrderId Int
   repairOrder   RepairOrder @relation(fields: [repairOrderId], references: [id])
-  productId     Int
-  product       Product     @relation(fields: [productId], references: [id])
-  quantity      Int         @default(1)
-  unitCost      Decimal     @db.Decimal(12, 2) // costo al momento de usarlo
-  unitPrice     Decimal     @db.Decimal(12, 2) // precio cobrado al cliente
+  // Null = repuesto ad-hoc: una compra puntual para esta orden (no
+  // recurrente) que el taller no quiere sumar al catálogo ni al stock —
+  // en ese caso `description` lleva la etiqueta en vez de Product.description,
+  // y no se genera ningún InventoryMovement (ver RepairPartsService).
+  productId   Int?
+  product     Product? @relation(fields: [productId], references: [id])
+  description String? // solo se usa (y se exige) cuando productId es null
+  quantity    Int      @default(1)
+  unitCost    Decimal  @db.Decimal(12, 2) // costo al momento de usarlo
+  unitPrice   Decimal  @db.Decimal(12, 2) // precio cobrado al cliente
 
   warranty Warranty?
 

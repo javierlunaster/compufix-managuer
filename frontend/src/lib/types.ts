@@ -304,11 +304,12 @@ export type RepairProcedureEntry = {
 
 export type RepairPartEntry = {
   id: number;
-  productId: number;
+  productId: number | null;
+  description?: string | null;
   quantity: number;
   unitCost: string;
   unitPrice: string;
-  product: { id: number; sku: string; description: string };
+  product: { id: number; sku: string; description: string } | null;
 };
 
 export type RepairServiceEntry = {

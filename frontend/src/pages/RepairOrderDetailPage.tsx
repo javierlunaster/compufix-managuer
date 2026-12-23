@@ -1434,26 +1434,65 @@ function EditLogForm({
 // --- Pestaña: Repuestos ----------------------------------------------------
 
 function PartsTab({ order, onChanged }: { order: RepairOrderDetail; onChanged: () => void }) {
+  const [mode, setMode] = useState<"catalog" | "adhoc">("catalog");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState("1");
+  const [description, setDescription] = useState("");
+  const [unitCost, setUnitCost] = useState("");
+  const [unitPrice, setUnitPrice] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function resetForm() {
+    setSelectedProduct(null);
+    setQuantity("1");
+    setDescription("");
+    setUnitCost("");
+    setUnitPrice("");
+  }
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedProduct) {
-      setError("Busca y selecciona un producto primero");
+    setError(null);
+
+    if (mode === "catalog") {
+      if (!selectedProduct) {
+        setError("Busca y selecciona un producto primero");
+        return;
+      }
+      setSaving(true);
+      try {
+        await api.post(`/repair-orders/${order.id}/parts`, {
+          productId: selectedProduct.id,
+          quantity: Number(quantity),
+        });
+        resetForm();
+        onChanged();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "No se pudo agregar el repuesto");
+      } finally {
+        setSaving(false);
+      }
       return;
     }
-    setError(null);
+
+    if (!description.trim()) {
+      setError("Escribe una descripción para el repuesto");
+      return;
+    }
+    if (!unitCost) {
+      setError("Indica el costo de este repuesto");
+      return;
+    }
     setSaving(true);
     try {
       await api.post(`/repair-orders/${order.id}/parts`, {
-        productId: selectedProduct.id,
+        description,
         quantity: Number(quantity),
+        unitCost: Number(unitCost),
+        unitPrice: unitPrice ? Number(unitPrice) : undefined,
       });
-      setSelectedProduct(null);
-      setQuantity("1");
+      resetForm();
       onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo agregar el repuesto");
@@ -1465,29 +1504,80 @@ function PartsTab({ order, onChanged }: { order: RepairOrderDetail; onChanged: (
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Usar repuesto" subtitle="Descuenta stock automáticamente" />
+        <CardHeader
+          title="Usar repuesto"
+          subtitle="Del catálogo (descuenta stock), o una compra puntual que no debe quedar en inventario"
+        />
         <form onSubmit={handleAdd} className="space-y-3 p-4">
           {error && <ErrorBanner message={error} />}
 
-          {selectedProduct ? (
-            <div className="flex items-center justify-between rounded border border-accent/30 bg-accent/5 px-3 py-2 text-sm">
-              <div>
-                <span className="font-mono text-xs text-ink-muted">{selectedProduct.sku}</span>{" "}
-                <span className="text-ink">{selectedProduct.description}</span>
-                <span className="ml-2 text-xs text-ink-muted">
-                  (stock disponible: {selectedProduct.stock})
-                </span>
+          <div className="flex gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => setMode("catalog")}
+              className={`rounded px-3 py-1.5 ${mode === "catalog" ? "bg-accent text-bg" : "border border-border text-ink-muted"}`}
+            >
+              Del catálogo
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("adhoc")}
+              className={`rounded px-3 py-1.5 ${mode === "adhoc" ? "bg-accent text-bg" : "border border-border text-ink-muted"}`}
+            >
+              Compra puntual (ad-hoc)
+            </button>
+          </div>
+
+          {mode === "catalog" ? (
+            selectedProduct ? (
+              <div className="flex items-center justify-between rounded border border-accent/30 bg-accent/5 px-3 py-2 text-sm">
+                <div>
+                  <span className="font-mono text-xs text-ink-muted">{selectedProduct.sku}</span>{" "}
+                  <span className="text-ink">{selectedProduct.description}</span>
+                  <span className="ml-2 text-xs text-ink-muted">
+                    (stock disponible: {selectedProduct.stock})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="text-xs text-ink-muted hover:text-accent"
+                  onClick={() => setSelectedProduct(null)}
+                >
+                  Cambiar
+                </button>
               </div>
-              <button
-                type="button"
-                className="text-xs text-ink-muted hover:text-accent"
-                onClick={() => setSelectedProduct(null)}
-              >
-                Cambiar
-              </button>
-            </div>
+            ) : (
+              <ProductSearch onSelect={setSelectedProduct} />
+            )
           ) : (
-            <ProductSearch onSelect={setSelectedProduct} />
+            <>
+              <Field label="Descripción del repuesto">
+                <Input
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="ej. Pantalla LCD 15.6 traída para este cliente"
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Costo (lo que te costó)">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={unitCost}
+                    onChange={(e) => setUnitCost(e.target.value)}
+                  />
+                </Field>
+                <Field label="Precio cobrado al cliente (opcional)">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={unitPrice}
+                    onChange={(e) => setUnitPrice(e.target.value)}
+                    placeholder="Si lo dejas vacío, se cobra igual al costo"
+                  />
+                </Field>
+              </div>
+            </>
           )}
 
           <div className="flex items-end gap-3">
@@ -1500,7 +1590,11 @@ function PartsTab({ order, onChanged }: { order: RepairOrderDetail; onChanged: (
                 required
               />
             </Field>
-            <Button type="submit" variant="primary" disabled={saving || !selectedProduct}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={saving || (mode === "catalog" && !selectedProduct)}
+            >
               {saving ? "Agregando…" : "Agregar"}
             </Button>
           </div>
@@ -1551,10 +1645,13 @@ function PartRow({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const label = part.product?.description ?? part.description ?? "Repuesto";
 
   async function handleRemove() {
     const confirmed = confirm(
-      `¿Quitar "${part.product.description}" de esta orden? La cantidad (${part.quantity}) vuelve al inventario.`,
+      part.product
+        ? `¿Quitar "${label}" de esta orden? La cantidad (${part.quantity}) vuelve al inventario.`
+        : `¿Quitar "${label}" de esta orden?`,
     );
     if (!confirmed) return;
 
@@ -1583,7 +1680,12 @@ function PartRow({
   return (
     <tr className="border-b border-border last:border-0">
       <td className="px-4 py-2 text-ink">
-        {part.product.description}
+        {label}
+        {!part.product && (
+          <span className="ml-2 rounded bg-warning/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-warning">
+            Ad-hoc
+          </span>
+        )}
         {error && <p className="text-xs text-danger">{error}</p>}
       </td>
       <td className="px-4 py-2 tabular text-ink-muted">{part.quantity}</td>

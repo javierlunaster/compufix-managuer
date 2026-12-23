@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { CashMovementType, InventoryMovementType, Product } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -80,26 +80,64 @@ export class RepairPartsService {
   async create(orderId: number, dto: CreateRepairPartDto, actingUserId: number) {
     await this.ensureOrderExists(orderId);
 
-    const product = await this.prisma.product.findUnique({ where: { id: dto.productId } });
-    if (!product) {
-      throw new NotFoundException("Producto no encontrado");
+    let repairPart;
+    if (dto.productId) {
+      const product = await this.prisma.product.findUnique({ where: { id: dto.productId } });
+      if (!product) {
+        throw new NotFoundException("Producto no encontrado");
+      }
+      const unitPrice = dto.unitPrice ?? Number(product.salePrice);
+      repairPart = await this.prisma.$transaction((tx) =>
+        this.createWithTx(tx, orderId, product, dto.quantity, unitPrice, actingUserId),
+      );
+    } else {
+      repairPart = await this.createAdHoc(orderId, dto);
     }
-
-    const unitPrice = dto.unitPrice ?? Number(product.salePrice);
-
-    const repairPart = await this.prisma.$transaction((tx) =>
-      this.createWithTx(tx, orderId, product, dto.quantity, unitPrice, actingUserId),
-    );
 
     await this.audit.log({
       userId: actingUserId,
       action: "CREATE",
       entityType: "RepairPart",
       entityId: repairPart.id,
-      newValue: { repairOrderId: orderId, productId: dto.productId, quantity: dto.quantity },
+      newValue: {
+        repairOrderId: orderId,
+        productId: dto.productId ?? null,
+        description: dto.description,
+        quantity: dto.quantity,
+      },
     });
 
     return repairPart;
+  }
+
+  /**
+   * Repuesto ad-hoc: una compra puntual para esta orden (no recurrente)
+   * que el taller no quiere sumar al catálogo ni al stock. No genera
+   * InventoryMovement (no hay Product del que descontar) ni garantía
+   * automática al entregar (sin Product.warrantyMonths no hay de dónde
+   * sacarla — ver RepairOrdersService.generateWarrantiesOnDelivery).
+   */
+  private async createAdHoc(orderId: number, dto: CreateRepairPartDto) {
+    if (!dto.description?.trim()) {
+      throw new BadRequestException(
+        "Indica un producto del catálogo o una descripción para el repuesto",
+      );
+    }
+    if (dto.unitCost === undefined) {
+      throw new BadRequestException("Indica el costo del repuesto");
+    }
+    const unitPrice = dto.unitPrice ?? dto.unitCost;
+
+    return this.prisma.repairPart.create({
+      data: {
+        repairOrderId: orderId,
+        description: dto.description.trim(),
+        quantity: dto.quantity,
+        unitCost: dto.unitCost,
+        unitPrice,
+      },
+      include: { product: { select: { id: true, sku: true, description: true } } },
+    });
   }
 
   findAllForOrder(orderId: number) {
@@ -137,14 +175,18 @@ export class RepairPartsService {
     const revenue = Number(part.unitPrice) * part.quantity;
 
     await this.prisma.$transaction(async (tx) => {
-      await this.movements.applyMovement(tx, {
-        productId: part.productId,
-        type: InventoryMovementType.USED_IN_REPAIR,
-        quantity: part.quantity, // devuelve al inventario
-        repairOrderId: orderId,
-        userId: actingUserId,
-        notes: "Reversión: repuesto retirado de la orden",
-      });
+      // Un repuesto ad-hoc (productId null) nunca tocó inventario al
+      // crearse, así que tampoco hay nada que revertir acá.
+      if (part.productId) {
+        await this.movements.applyMovement(tx, {
+          productId: part.productId,
+          type: InventoryMovementType.USED_IN_REPAIR,
+          quantity: part.quantity, // devuelve al inventario
+          repairOrderId: orderId,
+          userId: actingUserId,
+          notes: "Reversión: repuesto retirado de la orden",
+        });
+      }
 
       await tx.repairPart.delete({ where: { id: partId } });
 
@@ -165,10 +207,11 @@ export class RepairPartsService {
       newValue: adjustTotal ? { totalValueDecrementedBy: revenue } : undefined,
     });
 
+    const stockNote = part.productId ? ", stock restituido" : "";
     return {
       message: adjustTotal
-        ? "Repuesto retirado, stock restituido y total de la orden ajustado"
-        : "Repuesto retirado de la orden y stock restituido",
+        ? `Repuesto retirado${stockNote} y total de la orden ajustado`
+        : `Repuesto retirado de la orden${stockNote}`,
     };
   }
 

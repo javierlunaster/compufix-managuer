@@ -225,10 +225,10 @@ export class DocumentsService {
       pdf.table(
         ["Producto", "Cantidad", "Precio", "Garantía"],
         order.partsUsed.map((p) => [
-          p.product.description,
+          p.product?.description ?? p.description ?? "Repuesto",
           String(p.quantity),
           formatCurrency(p.unitPrice),
-          this.warrantyLabel(p.product.warrantyMonths, warrantyFromDate),
+          this.warrantyLabel(p.product?.warrantyMonths, warrantyFromDate),
         ]),
       );
     }
@@ -412,9 +412,9 @@ export class DocumentsService {
         pdf.table(
           ["Repuesto utilizado", "Cantidad", "Garantía"],
           order.partsUsed.map((p) => [
-            p.product.description,
+            p.product?.description ?? p.description ?? "Repuesto",
             String(p.quantity),
-            this.warrantyLabel(p.product.warrantyMonths, warrantyFromDate),
+            this.warrantyLabel(p.product?.warrantyMonths, warrantyFromDate),
           ]),
           [220, 70, 150],
         );

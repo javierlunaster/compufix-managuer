@@ -851,7 +851,10 @@ export class RepairOrdersService {
     const toCreate: Prisma.WarrantyCreateManyInput[] = [];
 
     for (const part of order.partsUsed) {
-      const months = part.product.warrantyMonths;
+      // Un repuesto ad-hoc (sin Product detrás) no tiene de dónde sacar
+      // warrantyMonths, así que nunca genera garantía automática — mismo
+      // criterio que un servicio de mano de obra sin catálogo, abajo.
+      const months = part.product?.warrantyMonths;
       if (!months || months <= 0) continue;
       toCreate.push({
         repairOrderId: orderId,
@@ -859,7 +862,7 @@ export class RepairOrdersService {
         deliveryDate,
         warrantyStartDate: deliveryDate,
         warrantyEndDate: endDateFor(months),
-        coverageDescription: `Repuesto: ${part.product.description}`,
+        coverageDescription: `Repuesto: ${part.product!.description}`,
         status: WarrantyStatus.ACTIVE,
       });
     }
