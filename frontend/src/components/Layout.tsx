@@ -23,6 +23,14 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/scrap-boards", label: "Placas SCRAP", icon: ChipIcon },
   { to: "/cash", label: "Caja", icon: CashIcon },
   { to: "/finance", label: "Finanzas", icon: ChartIcon, roles: ["Administrador", "Gerente"] },
+  // Manda un correo a TODOS los clientes con registro — mismo nivel de
+  // sensibilidad que Finanzas (ver SpecialDateCampaignsController).
+  {
+    to: "/special-date-campaigns",
+    label: "Mensajes",
+    icon: MailIcon,
+    roles: ["Administrador", "Gerente"],
+  },
   // El backend restringe toda la gestión de usuarios a Administrador
   // (Fase 2) — mostrar este ítem a otros roles solo llevaría a una
   // pantalla que va a fallar con 403 en cada llamada.
@@ -298,6 +306,15 @@ function CashIcon({ className }: { className?: string }) {
       <rect x="2" y="6" width="20" height="12" rx="2" />
       <circle cx="12" cy="12" r="3" />
       <path d="M6 6v0M18 18v0" />
+    </svg>
+  );
+}
+
+function MailIcon({ className }: { className?: string }) {
+  return (
+    <svg {...iconProps(className)}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 7l9 6 9-6" />
     </svg>
   );
 }

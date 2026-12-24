@@ -171,6 +171,31 @@ export class MailService implements OnModuleInit {
     }
   }
 
+  /**
+   * Envío "crudo", sin pasar por `send()`/`logNotification()`: estos dos
+   * dan por hecho que el correo está ligado a una orden de reparación
+   * (repairOrderId), que es justo lo que EmailNotification necesita para
+   * guardar el registro — pero una campaña de fecha especial (Navidad,
+   * Reyes Magos, etc., ver SpecialDateCampaignsService) le llega a
+   * clientes sin que haya ninguna orden detrás. El llamador es quien
+   * decide a quién escribirle y qué hacer con el resultado (acá solo se
+   * intenta enviar y se informa si funcionó).
+   */
+  async sendRaw(to: string, subject: string, html: string): Promise<{ ok: boolean; error?: string }> {
+    if (!this.client) {
+      return { ok: false, error: "Resend no está configurado (falta RESEND_API_KEY)" };
+    }
+    try {
+      const { error } = await this.client.emails.send({ from: this.from, to, subject, html });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  }
+
   async sendOrderReceived(params: {
     repairOrderId: number;
     to: string | null | undefined;

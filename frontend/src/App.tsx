@@ -184,6 +184,11 @@ const CatalogPage = lazy(() =>
 const FinancePage = lazy(() =>
   import("@/pages/FinancePage").then((m) => ({ default: m.FinancePage })),
 );
+const SpecialDateCampaignsPage = lazy(() =>
+  import("@/pages/SpecialDateCampaignsPage").then((m) => ({
+    default: m.SpecialDateCampaignsPage,
+  })),
+);
 const ScrapBoardsPage = lazy(() =>
   import("@/pages/ScrapBoardsPage").then((m) => ({
     default: m.ScrapBoardsPage,
@@ -333,6 +338,14 @@ function AppRoutes() {
           element={
             <ProtectedLayout>
               <FinancePage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/special-date-campaigns"
+          element={
+            <ProtectedLayout>
+              <SpecialDateCampaignsPage />
             </ProtectedLayout>
           }
         />

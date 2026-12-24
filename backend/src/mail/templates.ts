@@ -9,7 +9,7 @@
  * no se importa como constante aquí para que un cambio en la página de
  * Configuración se refleje en el próximo correo sin redesplegar nada.
  */
-function emailLayout(title: string, bodyHtml: string, businessName: string): string {
+export function emailLayout(title: string, bodyHtml: string, businessName: string): string {
   return `
 <!doctype html>
 <html lang="es">
@@ -50,7 +50,7 @@ function portalButton(url: string, label: string): string {
 
 // Verde de WhatsApp — distingue a simple vista el botón que abre un chat
 // (sale del correo hacia otra app) del botón que lleva al portal propio.
-function whatsappButton(url: string, label: string): string {
+export function whatsappButton(url: string, label: string): string {
   return actionButton(url, label, "#25d366");
 }
 

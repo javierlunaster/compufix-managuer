@@ -42,6 +42,7 @@ import { PublicCatalogModule } from "./public-catalog/public-catalog.module";
 import { FinanceModule } from "./finance/finance.module";
 import { ScrapBoardsModule } from "./scrap-boards/scrap-boards.module";
 import { FollowUpsModule } from "./follow-ups/follow-ups.module";
+import { SpecialDateCampaignsModule } from "./special-date-campaigns/special-date-campaigns.module";
 import { JwtAuthGuard } from "./auth/guards/jwt-auth.guard";
 import { RolesGuard } from "./auth/guards/roles.guard";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
@@ -94,6 +95,7 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
     FinanceModule,
     ScrapBoardsModule,
     FollowUpsModule,
+    SpecialDateCampaignsModule,
   ],
   providers: [
     // Orden de ejecución: ThrottlerGuard primero (protege incluso rutas

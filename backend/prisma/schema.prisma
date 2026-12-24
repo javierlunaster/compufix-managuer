@@ -190,6 +190,7 @@ model User {
   attachmentsUploaded    Attachment[]
   hardwareTestsPerformed HardwareTestResult[]
   scrapBoardFilesUploaded ScrapBoardFile[]
+  specialDateCampaignsSent SpecialDateCampaignLog[]
 
   @@map("users")
 }
@@ -1224,6 +1225,26 @@ model EmailNotification {
   sentAt        DateTime                @default(now())
 
   @@map("email_notifications")
+}
+
+// Historial de campañas de correo por fecha especial (Navidad, Reyes Magos,
+// Amor y Amistad, etc. — ver SpecialDateCampaignsService). A diferencia de
+// EmailNotification, no es por cliente ni por orden de reparación (estos
+// correos no están ligados a ninguna) — solo deja constancia de que la
+// campaña ya se envió este año (el índice único evita un doble envío por
+// accidente) y cuántos correos salieron/fallaron.
+model SpecialDateCampaignLog {
+  id          Int      @id @default(autoincrement())
+  campaignKey String
+  year        Int
+  sentCount   Int
+  failedCount Int      @default(0)
+  sentAt      DateTime @default(now())
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([campaignKey, year])
+  @@map("special_date_campaign_logs")
 }
 
 // -----------------------------------------------------------------------------

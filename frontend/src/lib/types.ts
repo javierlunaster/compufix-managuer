@@ -1085,3 +1085,21 @@ export type PublicCatalogFilters = {
   categories: { id: number; name: string }[];
   brands: { id: number; name: string }[];
 };
+
+// Ver SpecialDateCampaignsService — saludos prefabricados por correo para
+// fechas importantes en Colombia (Navidad, Reyes Magos, Amor y Amistad...).
+export type SpecialDateCampaignSummary = {
+  key: string;
+  label: string;
+  date: string;
+  isPast: boolean;
+  sentThisYear: boolean;
+  sentAt: string | null;
+  sentCount: number | null;
+  failedCount: number | null;
+};
+
+export type SpecialDateCampaignList = {
+  campaigns: SpecialDateCampaignSummary[];
+  customersWithEmail: number;
+};
